@@ -12,9 +12,13 @@ import {
 } from 'react-native';
 import { MaterialIcons as Icon } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../theme/colors';
+import { useHeaderPaddingTop } from '../../theme/useResponsive';
 import { DesktopSideNav } from '../dashboard/AthleteDashboardScreen';
+import BrandLogo from '../../components/BrandLogo';
+import InfoModal, { InfoModalTopic } from '../../components/InfoModal';
 import { getProfile, updateAthleteProfile } from '../../services/api';
 import { clearSession } from '../../services/session';
+import { ACTIVE_SPORTS, isActiveSport } from '../../constants/sports';
 
 interface ProfileForm {
   name: string;
@@ -23,15 +27,19 @@ interface ProfileForm {
   weight: string;
   height: string;
   primarySport: string;
+  preferredSports: string[];
 }
 
-const LANGUAGES = ['English (United States)', 'German (Germany)', 'French (France)', 'Spanish (Spain)'];
-const TIMEZONES = ['GMT -5:00 (Eastern Time)', 'GMT +0:00 (London)', 'GMT +1:00 (Berlin)'];
+const LANGUAGES = ['English (India)', 'Hindi', 'Bengali', 'Tamil'];
+const TIMEZONES = ['IST (GMT +5:30 • India)', 'GMT +0:00 (UTC)'];
 
 export default function SettingsScreen({ navigation }: any) {
   const { width } = useWindowDimensions();
   const isMd = width >= 768;
   const isLg = width >= 1024;
+  const headerTop = useHeaderPaddingTop();
+  const padH = isMd ? Spacing.marginDesktop : Spacing.marginMobile;
+  const [modalTopic, setModalTopic] = useState<InfoModalTopic | null>(null);
   const [darkMode, setDarkMode] = useState(false);
   const [compactView, setCompactView] = useState(false);
   const [emailReports, setEmailReports] = useState(true);
@@ -50,7 +58,8 @@ export default function SettingsScreen({ navigation }: any) {
     age: '',
     weight: '',
     height: '',
-    primarySport: ''
+    primarySport: '',
+    preferredSports: []
   });
 
   useEffect(() => {
@@ -80,22 +89,32 @@ export default function SettingsScreen({ navigation }: any) {
     const now = new Date();
     let renewal = new Date(now.getFullYear(), 9, 24);
     if (renewal <= now) renewal = new Date(now.getFullYear() + 1, 9, 24);
-    return renewal.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return renewal.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' });
   })();
   const ageValue = profile?.age != null ? String(profile.age) : '--';
   const weightValue = profile?.weight != null ? `${profile.weight} kg` : '--';
   const heightValue = profile?.height != null ? `${profile.height} cm` : '--';
   const primarySportValue = profile?.primarySport ? String(profile.primarySport) : '--';
+  const preferredSportsList: string[] = Array.isArray(profile?.preferredSports)
+    ? profile.preferredSports.filter(Boolean).map(String)
+    : [];
+  const preferredSportsValue =
+    preferredSportsList.length > 0 ? preferredSportsList.join(', ') : '--';
   const avatarUri: string | null = profile?.avatar || null;
 
   const startEdit = () => {
+    const activePreferred = preferredSportsList.filter(isActiveSport);
+    const activePrimary = isActiveSport(profile?.primarySport)
+      ? String(profile.primarySport)
+      : activePreferred[0] || '';
     setForm({
       name: profile?.name ? String(profile.name) : '',
       phone: profile?.phone ? String(profile.phone) : '',
       age: profile?.age != null ? String(profile.age) : '',
       weight: profile?.weight != null ? String(profile.weight) : '',
       height: profile?.height != null ? String(profile.height) : '',
-      primarySport: profile?.primarySport ? String(profile.primarySport) : ''
+      primarySport: activePrimary,
+      preferredSports: activePreferred
     });
     setSuccessMsg(null);
     setErrorMsg(null);
@@ -119,7 +138,15 @@ export default function SettingsScreen({ navigation }: any) {
     const height = parseFloat(form.height);
     if (!Number.isNaN(height) && height !== profile?.height) payload.height = height;
     const sport = form.primarySport.trim();
-    if (sport && sport !== primarySportValue) payload.primarySport = sport;
+    if (sport && sport !== (profile?.primarySport || '')) payload.primarySport = sport;
+    const prevPreferredStr = JSON.stringify(preferredSportsList);
+    const nextPreferredStr = JSON.stringify(form.preferredSports);
+    if (nextPreferredStr !== prevPreferredStr) {
+      payload.preferredSports = form.preferredSports;
+      if (!payload.primarySport && form.preferredSports.length > 0 && form.preferredSports[0] !== profile?.primarySport) {
+        payload.primarySport = form.preferredSports[0];
+      }
+    }
 
     if (Object.keys(payload).length === 0) {
       setEditing(false);
@@ -151,7 +178,7 @@ export default function SettingsScreen({ navigation }: any) {
     navigation.reset({ index: 0, routes: [{ name: 'Landing' }] });
   };
 
-  const EDITABLE_KEYS = ['name', 'age', 'weight', 'height', 'primarySport'];
+  const EDITABLE_KEYS = ['name', 'age', 'weight', 'height', 'primarySport', 'preferredSports'];
   const NUMERIC_KEYS = ['age', 'weight', 'height'];
 
   const PROFILE_FIELDS = [
@@ -162,6 +189,7 @@ export default function SettingsScreen({ navigation }: any) {
     { key: 'weight', label: 'WEIGHT (KG)', value: weightValue },
     { key: 'height', label: 'HEIGHT (CM)', value: heightValue },
     { key: 'primarySport', label: 'PRIMARY SPORT', value: primarySportValue },
+    { key: 'preferredSports', label: 'PREFERRED SPORTS', value: preferredSportsValue },
     { key: 'specialization', label: 'SPECIALIZATION', value: specialization },
     { key: 'affiliation', label: 'AFFILIATION', value: affiliation }
   ];
@@ -170,7 +198,77 @@ export default function SettingsScreen({ navigation }: any) {
     if (!editing || !EDITABLE_KEYS.includes(field.key)) {
       return <ProfileField label={field.label} value={field.value} />;
     }
-    const formKey = field.key as keyof ProfileForm;
+    if (field.key === 'primarySport') {
+      return (
+        <View>
+          <Text style={styles.fieldLabel}>{field.label}</Text>
+          <View style={styles.sportChipsWrap}>
+            {ACTIVE_SPORTS.map(s => {
+              const active = form.primarySport === s;
+              return (
+                <TouchableOpacity
+                  key={s}
+                  disabled={saving}
+                  onPress={() =>
+                    setForm(prev => ({
+                      ...prev,
+                      primarySport: s,
+                      preferredSports: prev.preferredSports.includes(s)
+                        ? prev.preferredSports
+                        : [s, ...prev.preferredSports]
+                    }))
+                  }
+                  style={[styles.sportChip, active && styles.sportChipActive]}
+                >
+                  <Text style={[styles.sportChipText, active && styles.sportChipTextActive]}>
+                    {s}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      );
+    }
+    if (field.key === 'preferredSports') {
+      return (
+        <View>
+          <Text style={styles.fieldLabel}>{field.label}</Text>
+          <View style={styles.sportChipsWrap}>
+            {ACTIVE_SPORTS.map(s => {
+              const active = form.preferredSports.includes(s);
+              return (
+                <TouchableOpacity
+                  key={s}
+                  disabled={saving}
+                  onPress={() =>
+                    setForm(prev => {
+                      const nextList = prev.preferredSports.includes(s)
+                        ? prev.preferredSports.filter(item => item !== s)
+                        : [...prev.preferredSports, s];
+                      const nextPrimary = nextList.includes(prev.primarySport)
+                        ? prev.primarySport
+                        : nextList[0] || '';
+                      return {
+                        ...prev,
+                        preferredSports: nextList,
+                        primarySport: nextPrimary
+                      };
+                    })
+                  }
+                  style={[styles.sportChip, active && styles.sportChipActive]}
+                >
+                  <Text style={[styles.sportChipText, active && styles.sportChipTextActive]}>
+                    {s}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      );
+    }
+    const formKey = field.key as 'name' | 'phone' | 'age' | 'weight' | 'height';
     return (
       <View>
         <Text style={styles.fieldLabel}>{field.label}</Text>
@@ -189,34 +287,35 @@ export default function SettingsScreen({ navigation }: any) {
 
   return (
     <View style={styles.root}>
-      {isLg && (
-        <View style={styles.desktopHeader}>
-          <Text style={styles.desktopBrand}>TalentScope AI</Text>
+      {isLg && <DesktopSideNav navigation={navigation} activeKey="settings" showBack />}
+      <View style={isLg ? { flex: 1, marginLeft: 256 } : { flex: 1 }}>
+      {isLg ? (
+        <View style={[styles.desktopHeader, { paddingHorizontal: padH }]}>
+          <BrandLogo navigation={navigation} style={styles.desktopBrand} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-            <TouchableOpacity style={styles.desktopBell}>
+            <TouchableOpacity style={styles.desktopBell} onPress={() => setModalTopic('Contact Support')}>
+              <Icon name="notifications" size={22} color={Colors.onSurface} />
+            </TouchableOpacity>
+            <Avatar uri={avatarUri} size={32} />
+          </View>
+        </View>
+      ) : (
+        <View style={[styles.header, { paddingTop: headerTop, paddingHorizontal: padH }]}>
+          <BrandLogo navigation={navigation} style={styles.desktopBrand} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
+            <TouchableOpacity style={styles.desktopBell} onPress={() => setModalTopic('Contact Support')}>
               <Icon name="notifications" size={22} color={Colors.onSurface} />
             </TouchableOpacity>
             <Avatar uri={avatarUri} size={32} />
           </View>
         </View>
       )}
-      {!isLg && (
-        <View style={styles.header}>
-          <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }} onPress={() => navigation.goBack()}>
-            <Icon name="notifications" size={22} color={Colors.onSurface} />
-            <Avatar uri={avatarUri} size={32} />
-          </TouchableOpacity>
-        </View>
-      )}
 
-      {isLg && <DesktopSideNav navigation={navigation} activeKey="settings" showBack />}
-
-      <ScrollView contentContainerStyle={{ paddingBottom: isLg ? Spacing.xl : 120, marginLeft: isLg ? 256 : 0 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingBottom: isLg ? Spacing.xl : 120 }} showsVerticalScrollIndicator={false}>
         <View
           style={[
             styles.pageHeader,
-            isMd && { paddingHorizontal: Spacing.marginDesktop },
-            isLg && { paddingTop: 96 }
+            isMd && { paddingHorizontal: Spacing.marginDesktop }
           ]}
         >
           <Text
@@ -228,7 +327,7 @@ export default function SettingsScreen({ navigation }: any) {
             Settings
           </Text>
           <Text style={[Typography.bodyMd, { color: Colors.onSurfaceVariant }]}>
-            Manage your elite performance profile and account preferences.
+            Manage your athlete profile, notifications, and regional preferences.
           </Text>
         </View>
 
@@ -289,7 +388,7 @@ export default function SettingsScreen({ navigation }: any) {
               <View style={{ flex: 1, minWidth: isMd ? 0 : '60%', gap: isMd ? Spacing.md : Spacing.md }}>
                 {isMd ? (
                   <>
-                    {[0, 2, 4, 6].map(start => (
+                    {[0, 2, 4, 6, 8].map(start => (
                       <View key={start} style={{ flexDirection: 'row', gap: Spacing.md }}>
                         <View style={{ flex: 1 }}>{renderField(PROFILE_FIELDS[start])}</View>
                         <View style={{ flex: 1 }}>
@@ -360,7 +459,11 @@ export default function SettingsScreen({ navigation }: any) {
                 <Text style={styles.subscriptionTitle}>{plan}</Text>
                 <Text style={[Typography.bodyMd, { color: Colors.onPrimaryContainer }]}>Renewal: {renewalLabel}</Text>
               </View>
-              <TouchableOpacity style={styles.managePlanBtn} activeOpacity={0.85}>
+              <TouchableOpacity
+                style={styles.managePlanBtn}
+                activeOpacity={0.85}
+                onPress={() => setModalTopic('Membership Plan')}
+              >
                 <Text style={styles.managePlanText}>Manage Plan</Text>
               </TouchableOpacity>
             </View>
@@ -380,15 +483,17 @@ export default function SettingsScreen({ navigation }: any) {
             <LinkRow
               icon="privacy-tip"
               title="Data Sharing"
-              subtitle="Control how AI models use your training data."
+              subtitle="Control how coaches and models access your session data."
               trailing={<Icon name="chevron-right" size={22} color={Colors.outline} />}
+              onPress={() => setModalTopic('Security & Data')}
               divider
             />
             <LinkRow
               icon="fingerprint"
-              title="Two-Factor Authentication"
-              subtitle="Enabled via Authenticator App"
+              title="Session Security"
+              subtitle="Protected with bcrypt & signed JWT tokens"
               trailing={<Icon name="check-circle" size={22} color={Colors.onTertiaryContainer} />}
+              onPress={() => setModalTopic('Security & Data')}
             />
             </SettingsCard>
             </View>
@@ -444,10 +549,18 @@ export default function SettingsScreen({ navigation }: any) {
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
-                <TouchableOpacity style={styles.deactivateBtn} activeOpacity={0.85}>
+                <TouchableOpacity
+                  style={styles.deactivateBtn}
+                  activeOpacity={0.85}
+                  onPress={() => setModalTopic('Account Action')}
+                >
                   <Text style={styles.deactivateText}>Deactivate</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.deleteBtn} activeOpacity={0.85}>
+                <TouchableOpacity
+                  style={styles.deleteBtn}
+                  activeOpacity={0.85}
+                  onPress={() => setModalTopic('Account Action')}
+                >
                   <Text style={styles.deleteText}>Delete Account</Text>
                 </TouchableOpacity>
               </View>
@@ -461,6 +574,8 @@ export default function SettingsScreen({ navigation }: any) {
           </TouchableOpacity>
         </View>
       </ScrollView>
+      </View>
+      <InfoModal topic={modalTopic} onClose={() => setModalTopic(null)} />
     </View>
   );
 }
@@ -564,53 +679,53 @@ function LinkRow({
   title,
   subtitle,
   trailing,
+  onPress,
   divider
 }: {
   icon: keyof typeof Icon.glyphMap;
   title: string;
   subtitle: string;
   trailing: React.ReactNode;
+  onPress?: () => void;
   divider?: boolean;
 }) {
   return (
-    <View style={[styles.linkRow, divider && styles.rowDivider]}>
+    <TouchableOpacity
+      style={[styles.linkRow, divider && styles.rowDivider]}
+      onPress={onPress}
+      disabled={!onPress}
+      activeOpacity={0.75}
+    >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flex: 1 }}>
         <Icon name={icon} size={19} color={Colors.onSurfaceVariant} />
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={styles.rowTitle}>{title}</Text>
           <Text style={styles.rowSubtitle}>{subtitle}</Text>
         </View>
       </View>
       {trailing}
-    </View>
+    </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   desktopHeader: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
     height: 64,
-    paddingHorizontal: Spacing.marginDesktop,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: 'rgba(247,249,251,0.94)',
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(198,198,205,0.15)',
-    zIndex: 50
+    borderBottomColor: 'rgba(198,198,205,0.15)'
   },
   desktopBrand: { ...Typography.headlineMd, letterSpacing: -1.2, color: Colors.primary },
   desktopBell: { padding: Spacing.base, borderRadius: 999 },
   header: {
-    paddingTop: 44,
     paddingBottom: Spacing.sm,
-    paddingHorizontal: Spacing.marginMobile,
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: 'rgba(247,249,251,0.94)',
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(198,198,205,0.15)'
@@ -663,6 +778,32 @@ const styles = StyleSheet.create({
     ...Typography.bodyMd,
     fontSize: 14
   },
+  sportChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.xs,
+    paddingTop: 2
+  },
+  sportChip: {
+    borderWidth: 1,
+    borderColor: Colors.outlineVariant,
+    borderRadius: 999,
+    paddingHorizontal: Spacing.sm + 2,
+    paddingVertical: 5,
+    backgroundColor: Colors.surfaceContainer
+  },
+  sportChipActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary
+  },
+  sportChipText: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 12,
+    color: Colors.onSurfaceVariant
+  },
+  sportChipTextActive: {
+    color: Colors.onPrimary
+  },
   feedbackRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -674,7 +815,7 @@ const styles = StyleSheet.create({
   toggleRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.sm },
   rowDivider: { borderBottomWidth: 1, borderBottomColor: 'rgba(198,198,205,0.18)' },
   rowTitle: { fontFamily: 'Inter_600SemiBold', fontSize: 15, fontWeight: '600' },
-  rowSubtitle: { fontSize: 12, color: Colors.onSurfaceVariant, marginTop: 1 },
+  rowSubtitle: { fontFamily: 'Inter_400Regular', fontSize: 12, color: Colors.onSurfaceVariant, marginTop: 1 },
   checkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: Spacing.sm + 2 },
   checkbox: {
     width: 18,
@@ -755,7 +896,7 @@ const styles = StyleSheet.create({
   },
   deleteText: { fontFamily: 'Inter_600SemiBold', fontSize: 13, fontWeight: '600', color: '#ffffff' },
   dangerTitle: { fontFamily: 'Inter_600SemiBold', fontSize: 15, fontWeight: '600', color: Colors.error, textAlign: 'center' },
-  dangerBody: { fontSize: 12, color: Colors.onSurfaceVariant, textAlign: 'center', marginTop: 2 },
+  dangerBody: { fontFamily: 'Inter_400Regular', fontSize: 12, color: Colors.onSurfaceVariant, textAlign: 'center', marginTop: 2 },
   logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',

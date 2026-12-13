@@ -36,21 +36,42 @@ const UserSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
       match: [
-        /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/,
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
         'Please provide a valid email address'
       ]
     },
     phone: {
       type: String,
-      required: [true, 'Please provide a phone number'],
+      required: [
+        function () {
+          return this.authProvider !== 'google';
+        },
+        'Please provide a phone number'
+      ],
       unique: true,
+      sparse: true,
       trim: true
     },
     password: {
       type: String,
-      required: [true, 'Please provide a password'],
+      required: [
+        function () {
+          return this.authProvider !== 'google';
+        },
+        'Please provide a password'
+      ],
       minlength: [6, 'Password must be at least 6 characters'],
       select: false
+    },
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true
+    },
+    authProvider: {
+      type: String,
+      enum: ['local', 'google'],
+      default: 'local'
     },
     role: {
       type: String,
@@ -166,7 +187,7 @@ UserSchema.index({ regionalRank: 1 });
 
 // Hash password prior to saving
 UserSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) {
+  if (!this.password || !this.isModified('password')) {
     return next();
   }
   const salt = await bcrypt.genSalt(10);
@@ -176,6 +197,7 @@ UserSchema.pre('save', async function (next) {
 
 // Compare candidate password with stored hash
 UserSchema.methods.matchPassword = async function (enteredPassword) {
+  if (!this.password) return false;
   return await bcrypt.compare(enteredPassword, this.password);
 };
 

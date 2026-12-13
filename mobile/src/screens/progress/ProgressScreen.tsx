@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import { MaterialIcons as Icon } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../theme/colors';
-import { CONTAINER_MAX } from '../../theme/useResponsive';
+import { CONTAINER_MAX, useHeaderPaddingTop } from '../../theme/useResponsive';
+import BrandLogo from '../../components/BrandLogo';
 import CircularScoreGauge from '../../components/CircularScoreGauge';
 import MetricTrendChart from '../../components/MetricTrendChart';
 import { getAthleteProgress, getAthleteStats } from '../../services/api';
@@ -30,6 +31,7 @@ export default function ProgressScreen({ navigation }: any) {
   const { width } = useWindowDimensions();
   const isMd = width >= 768;
   const isLg = width >= 1024;
+  const headerTop = useHeaderPaddingTop();
   const padH = isMd ? Spacing.marginDesktop : Spacing.marginMobile;
   const container = { alignSelf: 'center' as const, width: '100%' as const, maxWidth: CONTAINER_MAX };
 
@@ -336,8 +338,8 @@ export default function ProgressScreen({ navigation }: any) {
 
   return (
     <View style={styles.root}>
-      <View style={[styles.header, { paddingHorizontal: padH }]}>
-        <Text style={styles.brand}>TalentScope AI</Text>
+      <View style={[styles.header, { paddingTop: headerTop, paddingHorizontal: padH }]}>
+        <BrandLogo navigation={navigation} style={styles.brand} />
       </View>
 
       {loading ? (
@@ -429,9 +431,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: {
-    paddingTop: 44,
     paddingBottom: Spacing.sm,
-    paddingHorizontal: Spacing.marginMobile,
     backgroundColor: 'rgba(247,249,251,0.94)',
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(198,198,205,0.15)'
@@ -469,7 +469,7 @@ const styles = StyleSheet.create({
     padding: Spacing.md
   },
   emptyTitle: { ...Typography.headlineMd, fontSize: 17, lineHeight: 23 },
-  emptyBody: { fontSize: 12, lineHeight: 17, color: Colors.onSurfaceVariant, textAlign: 'center' },
+  emptyBody: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 17, color: Colors.onSurfaceVariant, textAlign: 'center' },
   emptyBtn: {
     backgroundColor: Colors.primary,
     paddingHorizontal: Spacing.lg,
@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: Spacing.base
   },
-  errorText: { flex: 1, fontSize: 13, lineHeight: 18, color: Colors.error },
+  errorText: { flex: 1, fontFamily: 'Inter_500Medium', fontSize: 13, lineHeight: 18, color: Colors.error },
   retryBtn: {
     backgroundColor: Colors.error,
     paddingHorizontal: Spacing.base,
@@ -519,7 +519,7 @@ const styles = StyleSheet.create({
     elevation: 8
   },
   aiWatermark: { position: 'absolute', top: 0, right: 0, padding: Spacing.md },
-  aiBody: { fontSize: 13, lineHeight: 19, color: 'rgba(255,255,255,0.8)' },
+  aiBody: { fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 19, color: 'rgba(255,255,255,0.8)' },
   consistencyCard: {
     backgroundColor: '#ffffff',
     borderWidth: 1,
@@ -531,7 +531,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between'
   },
   consistencyValue: { ...Typography.headlineMd, marginTop: 2 },
-  consistencyNote: { fontSize: 11, color: Colors.onSurfaceVariant, marginTop: 2 },
+  consistencyNote: { fontFamily: 'Inter_400Regular', fontSize: 11, color: Colors.onSurfaceVariant, marginTop: 2 },
   ringHidden: { display: 'none' as any },
   milestoneRow: {
     flexDirection: 'row',
@@ -556,7 +556,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center'
   },
   milestoneTitle: { fontFamily: 'Inter_700Bold', fontSize: 14, fontWeight: '700' },
-  milestoneDetail: { fontSize: 10, color: Colors.onSurfaceVariant, marginTop: 1 },
+  milestoneDetail: { fontFamily: 'Inter_400Regular', fontSize: 10, color: Colors.onSurfaceVariant, marginTop: 1 },
   legendDot: { width: 8, height: 8, borderRadius: 4 },
   legendText: { fontSize: 12, fontFamily: 'Inter_700Bold', fontWeight: '700', color: Colors.onSurfaceVariant },
   evolutionTitle: { fontSize: 14, fontFamily: 'Inter_600SemiBold', fontWeight: '600' },
@@ -569,7 +569,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden'
   },
   evolutionFill: { height: '100%', backgroundColor: Colors.secondary, borderRadius: 999 },
-  evolutionNote: { fontSize: 11, lineHeight: 14, color: Colors.onSurfaceVariant },
+  evolutionNote: { fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 14, color: Colors.onSurfaceVariant },
   trajectoryCard: {
     backgroundColor: 'rgba(255,255,255,0.85)',
     borderWidth: 1,

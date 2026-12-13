@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MaterialIcons as Icon } from '@expo/vector-icons';
+import { getAuthToken } from '../services/api';
+import { loadSessionToken } from '../services/session';
 import AthleteDashboardScreen from '../screens/dashboard/AthleteDashboardScreen';
 import StartAssessmentScreen from '../screens/assessment/StartAssessmentScreen';
 import AnalysisResultsScreen from '../screens/assessment/AnalysisResultsScreen';
@@ -49,7 +51,35 @@ const TABS = [
   }
 ] as const;
 
-export default function MainTabNavigator() {
+export default function MainTabNavigator({ navigation, route }: any) {
+  const [authorized, setAuthorized] = useState(() => Boolean(getAuthToken()));
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const token = getAuthToken() || (await loadSessionToken());
+      if (!active) return;
+      if (!token) {
+        navigation.replace('Login', {
+          redirectTo: {
+            name: 'MainTabs',
+            params: route?.params?.screen ? { screen: route.params.screen } : undefined
+          },
+          reason: 'Please sign in first to access athlete pages.'
+        });
+        return;
+      }
+      setAuthorized(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [navigation, route?.params?.screen]);
+
+  if (!authorized) {
+    return null;
+  }
+
   return (
     <Tab.Navigator
       screenOptions={{

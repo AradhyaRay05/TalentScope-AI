@@ -13,9 +13,28 @@ import {
 } from 'react-native';
 import { MaterialIcons as Icon } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, Glass } from '../../theme/colors';
-import { getCoaches, getCoachById, bookConsultation } from '../../services/api';
+import BrandLogo from '../../components/BrandLogo';
+import { useHeaderPaddingTop } from '../../theme/useResponsive';
+import { formatInrRate } from '../../utils/currency';
+import { getAuthToken, getCoaches, getCoachById, bookConsultation } from '../../services/api';
+import { loadSessionToken } from '../../services/session';
 
 export default function CoachProfileScreen({ navigation, route }: any) {
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const token = getAuthToken() || (await loadSessionToken());
+      if (active && !token) {
+        navigation.replace('Login', {
+          redirectTo: { name: 'CoachProfile', params: route?.params },
+          reason: 'Please sign in first to view or book a coach.'
+        });
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [navigation, route?.params]);
   const scrollRef = useRef<ScrollView>(null);
   const [coach, setCoach] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -151,7 +170,7 @@ export default function CoachProfileScreen({ navigation, route }: any) {
   const bio = coach.bio || null;
   const credentials = Array.isArray(coach.credentials) ? coach.credentials.filter(Boolean) : [];
   const specialties = Array.isArray(coach.specialties) ? coach.specialties.filter(Boolean) : [];
-  const hourlyRate = coach.hourlyRate != null && coach.hourlyRate !== '' ? String(coach.hourlyRate) : null;
+  const hourlyRate = formatInrRate(coach.hourlyRate);
 
   const photoBlock = (
     <View style={[styles.heroPhotoWrap, isLg && { width: '100%' }]}>
@@ -224,7 +243,7 @@ export default function CoachProfileScreen({ navigation, route }: any) {
           activeOpacity={0.85}
           onPress={() => scrollRef.current?.scrollToEnd({ animated: true })}
         >
-          <Text style={styles.portfolioText}>Book Consultation</Text>
+          <Text style={styles.portfolioText}>Schedule & Notes</Text>
         </TouchableOpacity>
       </View>
     </>
@@ -271,7 +290,7 @@ export default function CoachProfileScreen({ navigation, route }: any) {
       {hourlyRate && (
         <View style={{ flexDirection: 'row', alignItems: 'baseline', marginBottom: Spacing.md }}>
           <Text style={{ fontFamily: 'Geist_600SemiBold', fontSize: 26, fontWeight: '700', color: '#ffffff' }}>{hourlyRate}</Text>
-          {!hourlyRate.includes('/') && <Text style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)', marginLeft: 4 }}>/hr</Text>}
+          {!hourlyRate.includes('/') && <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 13, color: 'rgba(255,255,255,0.6)', marginLeft: 4 }}>/hr</Text>}
         </View>
       )}
       <TextInput
@@ -399,10 +418,13 @@ export default function CoachProfileScreen({ navigation, route }: any) {
 }
 
 function ProfileHeader({ navigation, avatarUri }: { navigation: any; avatarUri: string | null }) {
+  const { width } = useWindowDimensions();
+  const headerTop = useHeaderPaddingTop();
+  const padH = width >= 768 ? Spacing.marginDesktop : Spacing.marginMobile;
   return (
-    <View style={styles.header}>
+    <View style={[styles.header, { paddingTop: headerTop, paddingHorizontal: padH }]}>
       <View>
-        <Text style={styles.brand}>TalentScope AI</Text>
+        <BrandLogo navigation={navigation} style={styles.brand} />
         <TouchableOpacity
           style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}
           onPress={() => navigation.goBack()}
@@ -428,7 +450,7 @@ function MetaChip({ icon, text, bold, suffix }: { icon: keyof typeof Icon.glyphM
       <Icon name={icon} size={17} color={Colors.onSurfaceVariant} />
       <Text style={[Typography.bodyMd, { fontSize: 14 }, bold && { fontFamily: 'Inter_700Bold', fontWeight: '700' }]}>
         {text}
-        {suffix ? <Text style={{ opacity: 0.6, fontSize: 13 }}> {suffix}</Text> : null}
+        {suffix ? <Text style={{ fontFamily: 'Inter_400Regular', opacity: 0.6, fontSize: 13 }}> {suffix}</Text> : null}
       </Text>
     </View>
   );
@@ -446,9 +468,7 @@ function SectionCard({ label, children }: { label: string; children: React.React
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   header: {
-    paddingTop: 44,
     paddingBottom: Spacing.sm,
-    paddingHorizontal: Spacing.marginMobile,
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
@@ -539,10 +559,10 @@ const styles = StyleSheet.create({
     marginTop: Spacing.base
   },
   sessionBtnText: { fontFamily: 'Inter_700Bold', fontSize: 15, fontWeight: '700', color: Colors.onSecondary },
-  slotNote: { textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.6)', marginTop: Spacing.sm },
+  slotNote: { textAlign: 'center', fontFamily: 'Inter_400Regular', fontSize: 11, color: 'rgba(255,255,255,0.6)', marginTop: Spacing.sm },
   pricingRowWrap: {},
   pricingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: Spacing.sm },
-  pricingNote: { fontSize: 12, color: Colors.onSurfaceVariant, marginTop: 4 },
+  pricingNote: { fontFamily: 'Inter_400Regular', fontSize: 12, color: Colors.onSurfaceVariant, marginTop: 4 },
   pricingValue: { ...Typography.headlineMd, fontSize: 20, lineHeight: 26, fontFamily: 'Geist_600SemiBold', fontWeight: '700' },
   certChip: {
     paddingHorizontal: Spacing.sm,

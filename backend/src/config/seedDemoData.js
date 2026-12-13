@@ -128,22 +128,22 @@ const COACH_SEEDS = [
     title: 'STRENGTH & CONDITIONING',
     rating: 4.9,
     reviewsCount: 128,
-    hourlyRate: '$150/hr',
-    specialties: ['Biometrics', 'Sprint Mechanics', 'NFL Prep'],
-    bio: 'Optimizing metabolic thresholds through proprietary AI-driven biomechanical feedback loops.',
-    credentials: ['Ph.D. in Kinesiology & Biomechanics', 'CSCS', 'EXOS Performance Specialist'],
-    affiliation: 'Olympic Training Center'
+    hourlyRate: '₹1,200/hr',
+    specialties: ['Biometrics', 'Sprint Mechanics', 'Strength Prep'],
+    bio: 'Optimizing athletic speed and power output through biomechanical feedback and progressive strength programming.',
+    credentials: ['Ph.D. in Kinesiology & Biomechanics', 'CSCS', 'Certified Performance Specialist'],
+    affiliation: 'National Athletics Center'
   },
   {
     phone: '+910000000102',
     name: 'Elena Rodriguez',
-    title: 'DATA ANALYSIS / SWIMMING',
+    title: 'ENDURANCE / SWIMMING',
     rating: 5.0,
     reviewsCount: 92,
-    hourlyRate: '$125/hr',
-    specialties: ['VO2 Max', 'Hydro-Dynamics', 'Olympic Level'],
-    bio: 'Specializing in hydro-dynamic drag reduction and high-frequency stroke optimization.',
-    credentials: ['M.Sc. Sports Science', 'NASM PES', 'USA Swimming Coach'],
+    hourlyRate: '₹1,000/hr',
+    specialties: ['VO2 Max', 'Hydro-Dynamics', 'Endurance'],
+    bio: 'Specializing in stroke efficiency, drag reduction, and race-pace endurance optimization.',
+    credentials: ['M.Sc. Sports Science', 'NASM PES', 'Certified Aquatics Coach'],
     affiliation: 'National Aquatics Center'
   },
   {
@@ -152,11 +152,11 @@ const COACH_SEEDS = [
     title: 'NEUROMUSCULAR RECOVERY',
     rating: 4.8,
     reviewsCount: 210,
-    hourlyRate: '$190/hr',
-    specialties: ['CNS Optimization', 'Sleep Tech', 'Recovery AI'],
-    bio: 'Integrating CNS fatigue monitoring with elite recovery protocols for maximum longevity.',
-    credentials: ['M.D. Sports Medicine', 'CSCS', 'Sleep Science Certified'],
-    affiliation: 'Elite Recovery Institute'
+    hourlyRate: '₹1,500/hr',
+    specialties: ['Injury Prevention', 'Load Management', 'Recovery Science'],
+    bio: 'Integrating fatigue monitoring and joint-load screening with structured recovery protocols for long-term resilience.',
+    credentials: ['M.D. Sports Medicine', 'CSCS', 'Recovery Science Certified'],
+    affiliation: 'Athlete Recovery Institute'
   }
 ];
 

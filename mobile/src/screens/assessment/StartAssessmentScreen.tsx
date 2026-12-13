@@ -7,15 +7,27 @@ import {
   ScrollView,
   Animated,
   Easing,
+  Platform,
   useWindowDimensions,
   StyleSheet
 } from 'react-native';
 import { MaterialIcons as Icon } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, Glass } from '../../theme/colors';
-import { CONTAINER_MAX } from '../../theme/useResponsive';
+import { CONTAINER_MAX, useHeaderPaddingTop } from '../../theme/useResponsive';
 import SkeletonOverlay from '../../components/SkeletonOverlay';
-import { createAssessment, updateAssessmentStatus, getProfile } from '../../services/api';
-import { useIsOnline } from '../../hooks/useConnectivity';
+import BrandLogo from '../../components/BrandLogo';
+import AppFooter from '../../components/AppFooter';
+import {
+  API_BASE_URL,
+  createAssessment,
+  updateAssessmentStatus,
+  analyzeAssessment,
+  analyzeLiveFrame,
+  LiveFrameTelemetry,
+  getAiModels,
+  getProfile
+} from '../../services/api';
+import { useIsOnline, useNetworkStatus } from '../../hooks/useConnectivity';
 import {
   addQueuedAssessment,
   getQueuedAssessments,
@@ -27,69 +39,68 @@ import {
 import { retryFailedSync, subscribeSyncEvents } from '../../services/syncEngine';
 import { saveRecording, assertEnoughStorageForRecording } from '../../services/storageManager';
 import { loadSessionUser } from '../../services/session';
+import { ACTIVE_SPORTS, ActiveSport, SPORT_TO_TEST_TYPE, isActiveSport } from '../../constants/sports';
 
 const CAMERA_IMG =
   'https://lh3.googleusercontent.com/aida-public/AB6AXuCPfv8hPZ4F0uI7AhmV451JN0RxNDOP-pH5hhtnjfAoi0wNI_ZSFfcDnJQQLINwM6BzFJ8Wuo6S75rwi_BPzF3y6PErI8hr_HKlti0Dl_vjSREIKqS9I8mY_IH9tK3ZsB77emud_f_cqZ60Q6cnWIHK8Wh84MH57cmKzxTLZjFIkZ9_sPbQxbt9oOiC_Jgz6YnhNPZJ-DD_a-O-V5h_46UN_yDzBThw3zexTROYykcTVftjKs8RSuafFVZ-SxI_whXe5-siJMMM9mg';
 
-const TEST_TYPES = [
+interface SampleOption {
+  variant: string;
+  label: string;
+}
+
+interface TestTypeOption {
+  value: string;
+  label: string;
+  sport: ActiveSport;
+  aiModel: boolean;
+  blurb: string;
+  samples: SampleOption[];
+}
+
+const TEST_TYPES: TestTypeOption[] = [
   {
-    value: 'unilateral_squat',
-    label: 'Unilateral Squat',
+    value: 'pushup_track',
+    label: 'Push-Up Track AI',
+    sport: 'Push-Up Track',
+    aiModel: true,
     blurb:
-      'Analyzing biomechanical efficiency and joint alignment during single-leg loading cycles.'
+      'Side-view MediaPipe push-up counter scoring elbow depth (<=90°), plank alignment (175-180°), and full top lockout.',
+    samples: [{ variant: 'default', label: 'Demo Workout Video' }]
   },
   {
-    value: 'sprint_acceleration',
-    label: 'Sprint Acceleration',
-    blurb: 'Measuring drive-phase mechanics, stride power and ground contact timing.'
+    value: 'sprint_100m',
+    label: '100m Sprint AI',
+    sport: '100m Sprint',
+    aiModel: true,
+    blurb:
+      'Random Forest sprint evaluator scoring trunk lean, knee drive, stride symmetry, injury risk, and anti-cheat validity.',
+    samples: [
+      { variant: 'elite', label: 'Elite Demo' },
+      { variant: 'amateur', label: 'Amateur Demo' }
+    ]
   },
   {
-    value: 'countermovement_jump',
-    label: 'Countermovement Jump',
-    blurb: 'Tracking lower-body explosiveness, eccentric braking and landing control.'
+    value: 'running_800m',
+    label: '800m Running AI',
+    sport: '800m Running',
+    aiModel: true,
+    blurb:
+      'Side-profile 800m biomechanics check detecting overstriding braking load, 20th-percentile knee flexion, and torso lean.',
+    samples: []
   },
   {
-    value: 'agility_t_drill',
-    label: 'Agility T-Drill',
-    blurb: 'Capturing change-of-direction speed, deceleration quality and lateral stability.'
-  },
-  {
-    value: 'landing_mechanics',
-    label: 'Landing Mechanics',
-    blurb: 'Evaluating knee valgus, trunk posture and force absorption on impact.'
-  },
-  {
-    value: 'posture_alignment',
-    label: 'Posture Alignment',
-    blurb: 'Assessing static alignment, spinal neutrality and bilateral symmetry.'
+    value: 'shotput',
+    label: 'Shotput Technique AI',
+    sport: 'Shotput',
+    aiModel: true,
+    blurb:
+      'Evaluates peak release angle (38-42°), power-position rear knee bend, and elbow-drop throwing foul/injury risk.',
+    samples: []
   }
 ];
 
-const SPORTS = ['Athletics', 'Football', 'Basketball', 'Cricket', 'Badminton', 'Tennis'];
-
-const VALIDATIONS = [
-  {
-    icon: 'light-mode' as const,
-    iconColor: Colors.secondary,
-    iconBg: 'rgba(87,223,254,0.2)',
-    label: 'LIGHTING',
-    value: 'Optimal (840 lx)'
-  },
-  {
-    icon: 'straighten' as const,
-    iconColor: Colors.onTertiaryContainer,
-    iconBg: 'rgba(74,225,118,0.2)',
-    label: 'DISTANCE',
-    value: '3.2 m - Perfect'
-  },
-  {
-    icon: 'devices' as const,
-    iconColor: Colors.primary,
-    iconBg: 'rgba(218,226,253,0.35)',
-    label: 'HARDWARE',
-    value: 'AI-NPU Active'
-  }
-];
+const SPORTS = [...ACTIVE_SPORTS];
 
 const STEPS = [
   {
@@ -98,19 +109,12 @@ const STEPS = [
   },
   {
     title: 'The Movement',
-    text: 'Perform 5 slow, controlled unilateral squats on each leg. Wait for the beep.'
+    text: 'Perform 5 slow, controlled repetitions on each side in clear lighting.'
   },
   {
     title: 'Completion',
-    text: 'Step out of frame to finalize processing. Results are ready in under 10 seconds.'
+    text: 'Step out of frame to finalize processing. Review your score and risk breakdown once ready.'
   }
-];
-
-const LIVE_METRICS = [
-  { label: 'HIP ANGLE', value: '172.4°', color: '#ffffff' },
-  { label: 'LATERAL SWAY', value: '0.02 m', color: Colors.secondaryFixed },
-  { label: 'HEART RATE', value: '94 BPM', color: '#ffffff' },
-  { label: 'STABILITY', value: '98.2%', color: Colors.tertiaryFixed }
 ];
 
 export default function StartAssessmentScreen({ navigation }: any) {
@@ -120,6 +124,28 @@ export default function StartAssessmentScreen({ navigation }: any) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [selectedVideo, setSelectedVideo] = useState<{
+    blob: Blob;
+    name: string;
+    sizeMb: string;
+    mimeType: string;
+  } | null>(null);
+  const [selectedSampleVariant, setSelectedSampleVariant] = useState<string | null>(null);
+  const [sampleDirectFallback, setSampleDirectFallback] = useState(false);
+  const [blobPreviewUrl, setBlobPreviewUrl] = useState<string | null>(null);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraRecording, setCameraRecording] = useState(false);
+  const videoElRef = useRef<any>(null);
+  const cameraStreamRef = useRef<any>(null);
+  const mediaRecorderRef = useRef<any>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const liveTelemetryInFlightRef = useRef(false);
+  const [liveTelemetry, setLiveTelemetry] = useState<
+    (LiveFrameTelemetry & { resolution?: string; fps?: number | null }) | null
+  >(null);
+  const [aiEngineStatus, setAiEngineStatus] = useState<'checking' | 'online' | 'offline'>('checking');
+  const [analysisPhaseLabel, setAnalysisPhaseLabel] = useState<string | null>(null);
+  const networkStatus = useNetworkStatus();
   const isOnline = useIsOnline();
   const [athleteId, setAthleteId] = useState<string | null>(null);
   const [offlineSaved, setOfflineSaved] = useState<{ pendingCount: number } | null>(null);
@@ -140,6 +166,7 @@ export default function StartAssessmentScreen({ navigation }: any) {
   const { width } = useWindowDimensions();
   const isMd = width >= 768;
   const isLg = width >= 1024;
+  const headerTop = useHeaderPaddingTop();
   const padH = isMd ? Spacing.marginDesktop : Spacing.marginMobile;
 
   const selectedTest = TEST_TYPES.find(t => t.value === testType) || TEST_TYPES[0];
@@ -160,13 +187,36 @@ export default function StartAssessmentScreen({ navigation }: any) {
         const primarySport = user?.primarySport;
         if (active && typeof primarySport === 'string' && primarySport.trim()) {
           const match = SPORTS.find(s => s.toLowerCase() === primarySport.toLowerCase());
-          if (match) setSport(match);
+          if (match) {
+            setSport(match);
+            if (isActiveSport(match)) {
+              const mappedType = SPORT_TO_TEST_TYPE[match];
+              const opt = TEST_TYPES.find(t => t.value === mappedType);
+              if (opt) {
+                setTestType(opt.value);
+              }
+            }
+          }
         }
         if (active && uid) setAthleteId(uid);
       } catch {}
     })();
+    const pollAi = () => {
+      getAiModels()
+        .then((res: any) => {
+          if (!active) return;
+          const online = Boolean(res?.aiServiceReachable);
+          setAiEngineStatus(online ? 'online' : 'offline');
+        })
+        .catch(() => {
+          if (active) setAiEngineStatus('offline');
+        });
+    };
+    pollAi();
+    const aiTimer = setInterval(pollAi, 6000);
     return () => {
       active = false;
+      clearInterval(aiTimer);
     };
   }, []);
 
@@ -252,6 +302,258 @@ export default function StartAssessmentScreen({ navigation }: any) {
     return () => loop.stop();
   }, [pulse]);
 
+  const selectedOptionForTimer = recording || cameraRecording;
+  useEffect(() => {
+    if (!selectedOptionForTimer) return undefined;
+    const iv = setInterval(() => setElapsedMs(ms => ms + 100), 100);
+    return () => clearInterval(iv);
+  }, [selectedOptionForTimer]);
+
+  // Create and revoke object URL for uploaded / webcam-recorded video previews
+  useEffect(() => {
+    if (!selectedVideo || Platform.OS !== 'web' || typeof URL === 'undefined') {
+      setBlobPreviewUrl(null);
+      return undefined;
+    }
+    const url = URL.createObjectURL(selectedVideo.blob);
+    setBlobPreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [selectedVideo]);
+
+  const stopWebcamStream = useCallback(() => {
+    if (cameraStreamRef.current) {
+      try {
+        cameraStreamRef.current.getTracks().forEach((t: any) => t.stop());
+      } catch {}
+      cameraStreamRef.current = null;
+    }
+    if (videoElRef.current) {
+      try {
+        videoElRef.current.srcObject = null;
+      } catch {}
+    }
+    setCameraActive(false);
+    setCameraRecording(false);
+  }, []);
+
+  // Attach MediaStream to <video> whenever camera becomes active
+  useEffect(() => {
+    if (cameraActive && videoElRef.current && cameraStreamRef.current) {
+      videoElRef.current.srcObject = cameraStreamRef.current;
+    }
+    return undefined;
+  }, [cameraActive]);
+
+  useEffect(() => {
+    return () => {
+      stopWebcamStream();
+    };
+  }, [stopWebcamStream]);
+
+  const sampleStreamUrl = selectedSampleVariant
+    ? sampleDirectFallback && __DEV__
+      ? `${API_BASE_URL.replace(/:\d+\/api$/, ':8000')}/sample-video/${encodeURIComponent(testType)}?variant=${encodeURIComponent(selectedSampleVariant)}`
+      : `${API_BASE_URL}/assessments/sample-video/${encodeURIComponent(testType)}?variant=${encodeURIComponent(selectedSampleVariant)}`
+    : null;
+
+  const activePreviewUrl: string | null = cameraActive
+    ? null
+    : blobPreviewUrl || sampleStreamUrl;
+
+  // Measure real lighting, resolution, FPS, monocular distance (m), and joint angles from live video/camera frames
+  useEffect(() => {
+    const hasFeed = cameraActive || Boolean(activePreviewUrl);
+    if (!hasFeed) {
+      setLiveTelemetry(null);
+      return undefined;
+    }
+    if (Platform.OS !== 'web' || typeof document === 'undefined') {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const canvas = document.createElement('canvas');
+
+    const sampleFrame = async () => {
+      if (cancelled || liveTelemetryInFlightRef.current) return;
+      const vid = videoElRef.current as HTMLVideoElement | null;
+      if (!vid || vid.readyState < 2 || !vid.videoWidth || !vid.videoHeight) return;
+
+      const srcW = vid.videoWidth;
+      const srcH = vid.videoHeight;
+      const targetW = 320;
+      const targetH = Math.max(180, Math.round((targetW * srcH) / srcW));
+      canvas.width = targetW;
+      canvas.height = targetH;
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      try {
+        ctx.drawImage(vid, 0, 0, targetW, targetH);
+      } catch {
+        return;
+      }
+
+      // Measure frame luminance locally right away
+      let localLux = 0;
+      try {
+        const pixels = ctx.getImageData(0, 0, targetW, targetH).data;
+        let sumY = 0;
+        const step = 16; // sample every 4th pixel (rgba=4 bytes) for minimal CPU cost
+        let count = 0;
+        for (let i = 0; i < pixels.length; i += step) {
+          sumY += 0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2];
+          count++;
+        }
+        const avgLuma = count > 0 ? sumY / count : 0;
+        localLux = Math.round(avgLuma * 3.8);
+      } catch {}
+
+      const streamTrack = cameraStreamRef.current?.getVideoTracks?.()?.[0];
+      const trackSettings = streamTrack?.getSettings?.();
+      const fpsVal =
+        typeof trackSettings?.frameRate === 'number' && trackSettings.frameRate > 0
+          ? trackSettings.frameRate
+          : null;
+      const resolutionStr = `${srcW}×${srcH}`;
+
+      liveTelemetryInFlightRef.current = true;
+      try {
+        const jpegBlob = await new Promise<Blob | null>(resolve =>
+          canvas.toBlob(b => resolve(b), 'image/jpeg', 0.72)
+        );
+        if (!jpegBlob || cancelled) return;
+        const aiFrame = await analyzeLiveFrame(jpegBlob, testType);
+        if (cancelled) return;
+
+        if (aiFrame) {
+          setLiveTelemetry(prev => {
+            const smoothedDist =
+              aiFrame.distanceMeters != null && prev?.distanceMeters != null
+                ? Number((prev.distanceMeters * 0.35 + aiFrame.distanceMeters * 0.65).toFixed(2))
+                : aiFrame.distanceMeters;
+            let distStatus = aiFrame.distanceStatus;
+            if (smoothedDist != null) {
+              distStatus = smoothedDist < 1.3 ? 'Too Close' : smoothedDist <= 5.5 ? 'Good' : 'Too Far';
+            }
+            return {
+              ...aiFrame,
+              distanceMeters: smoothedDist,
+              distanceStatus: distStatus,
+              lightingLux: aiFrame.lightingLux || localLux,
+              resolution: resolutionStr,
+              fps: fpsVal
+            };
+          });
+        } else {
+          setLiveTelemetry(prev => ({
+            poseDetected: prev?.poseDetected ?? false,
+            fullBodyVisible: prev?.fullBodyVisible ?? false,
+            anklesVisible: prev?.anklesVisible ?? false,
+            distanceMeters: prev?.distanceMeters ?? null,
+            distanceStatus: prev?.distanceStatus ?? 'Searching',
+            distanceBasis: prev?.distanceBasis ?? null,
+            lightingLux: localLux,
+            lightingStatus: localLux < 140 ? 'Low Light' : localLux < 320 ? 'Dim' : 'Optimal',
+            poseConfidencePct: prev?.poseConfidencePct ?? 0,
+            elbowAngle: prev?.elbowAngle ?? null,
+            kneeAngle: prev?.kneeAngle ?? null,
+            spineAngle: prev?.spineAngle ?? null,
+            width: srcW,
+            height: srcH,
+            resolution: resolutionStr,
+            fps: fpsVal
+          }));
+        }
+      } finally {
+        liveTelemetryInFlightRef.current = false;
+      }
+    };
+
+    const initialTimer = setTimeout(() => void sampleFrame(), 300);
+    const iv = setInterval(() => void sampleFrame(), 850);
+    return () => {
+      cancelled = true;
+      clearTimeout(initialTimer);
+      clearInterval(iv);
+      liveTelemetryInFlightRef.current = false;
+    };
+  }, [cameraActive, activePreviewUrl, testType]);
+
+  const openWebcam = async () => {
+    setError(null);
+    setInfo(null);
+    if (
+      Platform.OS !== 'web' ||
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      setError('Live camera recording requires a browser with camera permissions. You can still upload any .mp4/.mov video.');
+      return;
+    }
+    try {
+      stopWebcamStream();
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      cameraStreamRef.current = stream;
+      setSelectedVideo(null);
+      setSelectedSampleVariant(null);
+      setCameraActive(true);
+      setElapsedMs(0);
+    } catch (e: any) {
+      setError(
+        `Could not open camera (${e?.message || 'permission denied'}). Use "Select Video (.mp4)" to pick a file instead.`
+      );
+    }
+  };
+
+  const beginWebcamRecording = () => {
+    if (!cameraStreamRef.current || typeof MediaRecorder === 'undefined') {
+      setError('Camera recording is unavailable in this browser. Please upload a video file.');
+      return;
+    }
+    recordedChunksRef.current = [];
+    setError(null);
+    setElapsedMs(0);
+    const preferredTypes = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+    const supportedMime = preferredTypes.find(t => MediaRecorder.isTypeSupported?.(t)) || '';
+    const recorder = supportedMime
+      ? new MediaRecorder(cameraStreamRef.current, { mimeType: supportedMime })
+      : new MediaRecorder(cameraStreamRef.current);
+
+    recorder.ondataavailable = (ev: any) => {
+      if (ev?.data && ev.data.size > 0) {
+        recordedChunksRef.current.push(ev.data);
+      }
+    };
+    recorder.onstop = () => {
+      const mime = recorder.mimeType || 'video/webm';
+      const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+      const blob = new Blob(recordedChunksRef.current, { type: mime });
+      setSelectedVideo({
+        blob,
+        name: `camera_${testType}_${Date.now()}.${ext}`,
+        sizeMb: (blob.size / (1024 * 1024)).toFixed(2),
+        mimeType: mime
+      });
+      setSelectedSampleVariant(null);
+      stopWebcamStream();
+    };
+    mediaRecorderRef.current = recorder;
+    recorder.start(250);
+    setCameraRecording(true);
+  };
+
+  const stopWebcamRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    } else {
+      stopWebcamStream();
+    }
+  };
+
   const finishOfflineSave = async () => {
     if (savingRef.current) return; // double-submit guard (rapid STOP taps)
     savingRef.current = true;
@@ -320,8 +622,8 @@ export default function StartAssessmentScreen({ navigation }: any) {
     if (submitting) return;
     setError(null);
 
-    // OFFLINE: never attempt the API — record locally and queue for sync
-    if (!isOnline) {
+    // OFFLINE: only switch to offline queue when connectivity is definitively 'offline'
+    if (networkStatus === 'offline') {
       if (!athleteId) {
         setError('Profile still loading. Please try again in a moment.');
         return;
@@ -345,28 +647,124 @@ export default function StartAssessmentScreen({ navigation }: any) {
       return;
     }
 
+    const selectedOption = TEST_TYPES.find(t => t.value === testType) || TEST_TYPES[0];
+    if (cameraActive) {
+      if (cameraRecording) {
+        stopWebcamRecording();
+      } else {
+        beginWebcamRecording();
+      }
+      return;
+    }
+
+    const shouldRunAi =
+      Boolean(selectedVideo) || (selectedOption.aiModel && Boolean(selectedSampleVariant));
+
+    if (selectedOption.aiModel && !shouldRunAi) {
+      setInfo(
+        `No video loaded yet for ${selectedOption.label}. Select a video file below, open your Camera, or choose a Demo clip first.`
+      );
+      handlePickVideo();
+      return;
+    }
+
     setSubmitting(true);
+    setInfo(null);
+    setAnalysisPhaseLabel('Creating assessment session...');
     try {
       const created = await createAssessment({
         sport,
         testType,
         category: sport,
-        videoUrl: null
+        videoUrl: selectedVideo ? selectedVideo.name : null
       });
       const assessmentId = created?.data?._id;
       if (!assessmentId) {
         throw new Error('Assessment was created but no identifier was returned');
       }
-      await updateAssessmentStatus(assessmentId, 'processing');
+
+      if (shouldRunAi) {
+        setAnalysisPhaseLabel(`Running ${selectedOption.label} (MediaPipe + ML)...`);
+        await analyzeAssessment(assessmentId, {
+          testType,
+          videoFile: selectedVideo?.blob || null,
+          fileName: selectedVideo?.name || 'assessment.mp4',
+          mimeType: selectedVideo?.mimeType || 'video/mp4',
+          useSample: !selectedVideo && Boolean(selectedSampleVariant),
+          sampleVariant: selectedSampleVariant || 'default'
+        });
+      } else {
+        await updateAssessmentStatus(assessmentId, 'processing');
+      }
+
       setRecording(false);
       setElapsedMs(0);
       recordingModeRef.current = null;
       navigation.navigate('AnalysisResults', { assessmentId });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to start assessment. Please try again.');
+    } catch (e: any) {
+      setError(
+        e instanceof Error ? e.message : 'Failed to analyze assessment. Please try again.'
+      );
     } finally {
+      setAnalysisPhaseLabel(null);
       setSubmitting(false);
     }
+  };
+
+  const handleSelectTestType = (nextType: string) => {
+    const nextOption = TEST_TYPES.find(t => t.value === nextType) || TEST_TYPES[0];
+    setTestType(nextOption.value);
+    setSport(nextOption.sport);
+    setSampleDirectFallback(false);
+    setError(null);
+    setInfo(null);
+    if (nextOption.value !== testType) {
+      setSelectedSampleVariant(null);
+    }
+  };
+
+  const handleSelectSport = (nextSport: ActiveSport) => {
+    setSport(nextSport);
+    const mappedType = SPORT_TO_TEST_TYPE[nextSport];
+    if (mappedType) {
+      handleSelectTestType(mappedType);
+    }
+  };
+
+  const handlePickVideo = () => {
+    if (submitting) return;
+    if (Platform.OS !== 'web' || typeof document === 'undefined') {
+      setError('On native mobile builds, use a demo dataset video or attach a file URI.');
+      return;
+    }
+    stopWebcamStream();
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'video/*,.mp4,.mov,.avi,.webm';
+    input.style.display = 'none';
+    const cleanup = () => {
+      try {
+        input.remove();
+      } catch {}
+    };
+    input.onchange = () => {
+      const file = input.files?.[0];
+      cleanup();
+      if (!file) return;
+      setSelectedVideo({
+        blob: file,
+        name: file.name,
+        sizeMb: (file.size / (1024 * 1024)).toFixed(2),
+        mimeType: file.type || 'video/mp4'
+      });
+      setSampleDirectFallback(false);
+      setSelectedSampleVariant(null);
+      setError(null);
+      setInfo(null);
+    };
+    (input as any).oncancel = cleanup;
+    document.body.appendChild(input);
+    input.click();
   };
 
   const onStopRecording = () => {
@@ -401,19 +799,75 @@ export default function StartAssessmentScreen({ navigation }: any) {
     return `${mm}:${ss}.${cs}`;
   };
 
+  const hasLoadedVideo = Boolean(selectedVideo || selectedSampleVariant);
+
   const cameraCard = (
     <View style={[styles.cameraCard, isMd && { aspectRatio: 16 / 9 }]}>
-      <Image source={{ uri: CAMERA_IMG }} style={styles.cameraImage} />
-      <SkeletonOverlay variant="camera" animate />
-      <View style={styles.guideWrap}>
-        <View style={[styles.guideBox, recording && styles.guideBoxActive]}>
-          <View style={styles.alignPill}>
-            <Text style={styles.alignPillText}>ALIGN CENTER</Text>
+      {cameraActive && Platform.OS === 'web' ? (
+        React.createElement('video', {
+          ref: videoElRef,
+          autoPlay: true,
+          muted: true,
+          playsInline: true,
+          style: {
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            backgroundColor: '#000000'
+          }
+        })
+      ) : activePreviewUrl && Platform.OS === 'web' ? (
+        React.createElement('video', {
+          key: activePreviewUrl,
+          ref: videoElRef,
+          src: activePreviewUrl,
+          crossOrigin: 'anonymous',
+          controls: true,
+          autoPlay: true,
+          loop: true,
+          muted: true,
+          playsInline: true,
+          onError: () => {
+            if (selectedSampleVariant && !blobPreviewUrl) {
+              if (!sampleDirectFallback && __DEV__) {
+                setSampleDirectFallback(true);
+                return;
+              }
+              setSelectedSampleVariant(null);
+              setError(
+                `Could not load demo video preview for ${selectedTest.label}. Use "Select Video (.mp4)" or "Open Camera" instead.`
+              );
+              return;
+            }
+            setError('Could not play the selected video in this browser. Try a standard H.264 .mp4 clip.');
+          },
+          style: {
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            backgroundColor: '#000000'
+          }
+        })
+      ) : (
+        <>
+          <Image source={{ uri: CAMERA_IMG }} style={styles.cameraImage} />
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <SkeletonOverlay variant="camera" animate />
           </View>
-        </View>
-      </View>
+          <View pointerEvents="none" style={styles.guideWrap}>
+            <View style={[styles.guideBox, recording && styles.guideBoxActive]}>
+              <View style={styles.alignPill}>
+                <Text style={styles.alignPillText}>LOAD VIDEO OR OPEN CAMERA</Text>
+              </View>
+            </View>
+          </View>
+        </>
+      )}
 
-      <View style={styles.statusColumn}>
+      <View pointerEvents="none" style={styles.statusColumn}>
         {!isOnline ? (
           <View style={styles.offlineBadge}>
             <Icon name="wifi-off" size={12} color="#ffffff" />
@@ -421,67 +875,143 @@ export default function StartAssessmentScreen({ navigation }: any) {
           </View>
         ) : null}
         <View style={styles.glassBadge}>
-          <Icon name="videocam" size={14} color={Colors.secondary} />
-          <Text style={styles.badgeText}>LIVE FEED: 1080P</Text>
+          <Icon name={cameraActive ? 'videocam' : activePreviewUrl ? 'movie' : 'videocam-off'} size={14} color={Colors.secondary} />
+          <Text style={styles.badgeText}>
+            {cameraRecording
+              ? 'RECORDING WEBCAM...'
+              : cameraActive
+                ? 'CAMERA LIVE'
+                : selectedVideo
+                  ? `LOADED: ${selectedVideo.name}`
+                  : selectedSampleVariant
+                    ? `DEMO: ${selectedTest.label.toUpperCase()} (${selectedSampleVariant.toUpperCase()})`
+                    : 'NO VIDEO LOADED'}
+          </Text>
         </View>
         <View style={styles.glassBadge}>
           <Animated.View style={[styles.pulseDot, { opacity: pulse }]} />
-          <Text style={styles.badgeText}>{submitting ? 'CREATING SESSION...' : 'AI PROCESSING ACTIVE'}</Text>
+          <Text style={styles.badgeText}>
+            {submitting
+              ? (analysisPhaseLabel || 'ANALYZING VIDEO...')
+              : aiEngineStatus === 'online'
+                ? 'AI ENGINE ONLINE • 4 MODELS READY'
+                : 'CHECKING AI ENGINE...'}
+          </Text>
         </View>
-      </View>
-      <View style={styles.timerBadge}>
-        <Icon name="timer" size={14} color="#ffffff" />
-        <Text style={styles.timerText}>{formatTime()}</Text>
       </View>
 
-      <View style={styles.controlBar}>
-        <View>
-          <Text style={styles.detectionLabel}>DETECTION STATUS</Text>
-          <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Icon name="check-circle" size={16} color={Colors.tertiaryFixed} />
-              <Text style={styles.detectionOk}>BODY FOUND</Text>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Icon name="cancel" size={16} color="rgba(255,255,255,0.4)" />
-              <Text style={styles.detectionOff}>FLOOR VISIBLE</Text>
-            </View>
-          </View>
+      {(cameraActive || recording) && (
+        <View pointerEvents="none" style={styles.timerBadge}>
+          <Icon name="timer" size={14} color="#ffffff" />
+          <Text style={styles.timerText}>{formatTime()}</Text>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>
-          <TouchableOpacity
-            style={[styles.circleGlassBtn, submitting && styles.disabled]}
-            disabled={submitting}
-            onPress={recording ? onCancelRecording : onStopRecording}
-            accessibilityLabel={recording ? 'Cancel assessment' : 'Restart assessment'}
-          >
-            <Icon name={recording ? 'close' : 'refresh'} size={22} color={recording ? Colors.error : Colors.primary} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            disabled={submitting}
-            onPress={() => (recording ? onStopRecording() : startAssessment())}
-            style={[styles.recordBtn, recording && styles.recordBtnStop, submitting && styles.disabled]}
-          >
-            <Animated.View
-              style={[
-                styles.recordDot,
-                recording && { borderRadius: 2, backgroundColor: Colors.error, opacity: pulse }
-              ]}
-            />
-            <Text style={styles.recordBtnText}>
-              {submitting ? 'STARTING...' : recording ? 'STOP' : 'RECORD'}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.circleGlassBtn}>
-            <Icon name="settings" size={22} color={Colors.primary} />
-          </TouchableOpacity>
+      )}
+
+      {(cameraActive || !activePreviewUrl) && (
+        <View style={styles.controlBar}>
           <View>
-            <Text style={styles.fpsLabel}>FPS</Text>
-            <Text style={styles.fpsValue}>60</Text>
+            <Text style={styles.detectionLabel}>DETECTION STATUS</Text>
+            <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Icon
+                  name={
+                    liveTelemetry?.poseDetected
+                      ? 'check-circle'
+                      : cameraActive
+                        ? 'hourglass-top'
+                        : 'info-outline'
+                  }
+                  size={16}
+                  color={
+                    liveTelemetry?.poseDetected
+                      ? Colors.tertiaryFixed
+                      : Colors.secondaryFixed
+                  }
+                />
+                <Text style={liveTelemetry?.poseDetected ? styles.detectionOk : styles.detectionOff}>
+                  {liveTelemetry?.poseDetected
+                    ? 'BODY FOUND'
+                    : cameraActive
+                      ? 'DETECTING BODY'
+                      : hasLoadedVideo
+                        ? 'VIDEO READY'
+                        : 'SELECT VIDEO'}
+                </Text>
+              </View>
+              {cameraActive ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Icon
+                    name={liveTelemetry?.anklesVisible ? 'check-circle' : 'cancel'}
+                    size={16}
+                    color={
+                      liveTelemetry?.anklesVisible
+                        ? Colors.tertiaryFixed
+                        : 'rgba(255,255,255,0.45)'
+                    }
+                  />
+                  <Text style={liveTelemetry?.anklesVisible ? styles.detectionOk : styles.detectionOff}>
+                    {liveTelemetry?.anklesVisible ? 'FULL BODY OK' : 'ANKLES NOT VISIBLE'}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>
+            <TouchableOpacity
+              style={[styles.circleGlassBtn, submitting && styles.disabled]}
+              disabled={submitting}
+              onPress={cameraActive ? stopWebcamStream : handlePickVideo}
+              accessibilityLabel={cameraActive ? 'Close camera' : 'Select video file'}
+            >
+              <Icon
+                name={cameraActive ? 'close' : 'video-library'}
+                size={22}
+                color={cameraActive ? Colors.error : Colors.primary}
+              />
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              disabled={submitting}
+              onPress={() => {
+                if (networkStatus === 'offline') {
+                  if (recording) onStopRecording();
+                  else void startAssessment();
+                  return;
+                }
+                if (cameraActive) {
+                  if (cameraRecording) stopWebcamRecording();
+                  else beginWebcamRecording();
+                  return;
+                }
+                void openWebcam();
+              }}
+              style={[
+                styles.recordBtn,
+                (cameraRecording || recording) && styles.recordBtnStop,
+                submitting && styles.disabled
+              ]}
+            >
+              <Animated.View
+                style={[
+                  styles.recordDot,
+                  (cameraRecording || recording) && { borderRadius: 2, backgroundColor: Colors.error, opacity: pulse }
+                ]}
+              />
+              <Text style={styles.recordBtnText}>
+                {submitting
+                  ? 'ANALYZING...'
+                  : cameraRecording
+                    ? 'STOP REC'
+                    : cameraActive
+                      ? 'START REC'
+                      : recording
+                        ? 'STOP'
+                        : 'OPEN CAMERA'}
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
-      </View>
+      )}
     </View>
   );
 
@@ -509,16 +1039,81 @@ export default function StartAssessmentScreen({ navigation }: any) {
   ) : null;
 
 
+  const validationItems = (() => {
+    const hasFeed = cameraActive || Boolean(activePreviewUrl);
+    const lightText = hasFeed
+      ? liveTelemetry
+        ? `${liveTelemetry.lightingStatus} (${liveTelemetry.lightingLux} lx)`
+        : 'Measuring...'
+      : 'Waiting for video';
+    const lightWarn = liveTelemetry?.lightingStatus === 'Low Light';
+
+    const distVal = liveTelemetry?.distanceMeters;
+    const distText = hasFeed
+      ? distVal != null
+        ? `${distVal.toFixed(2)} m - ${liveTelemetry?.distanceStatus}`
+        : liveTelemetry?.poseDetected === false
+          ? 'Searching pose...'
+          : 'Measuring...'
+      : 'Open Camera / Video';
+    const distGood = distVal != null && liveTelemetry?.distanceStatus === 'Good';
+    const distBad = distVal != null && liveTelemetry?.distanceStatus !== 'Good';
+
+    const captureText = cameraActive
+      ? liveTelemetry?.resolution
+        ? `${liveTelemetry.resolution}${liveTelemetry.fps ? ` • ${Math.round(liveTelemetry.fps)} fps` : ''}`
+        : 'Webcam Active'
+      : activePreviewUrl
+        ? liveTelemetry?.resolution
+          ? `${liveTelemetry.resolution} • Loaded`
+          : selectedVideo
+            ? `${selectedVideo.sizeMb} MB Ready`
+            : 'Demo Clip Ready'
+        : 'No Source';
+
+    return [
+      {
+        icon: 'light-mode' as const,
+        iconColor: lightWarn ? Colors.error : Colors.secondary,
+        iconBg: lightWarn ? 'rgba(186,26,26,0.14)' : 'rgba(87,223,254,0.2)',
+        label: 'LIGHTING',
+        value: lightText
+      },
+      {
+        icon: 'straighten' as const,
+        iconColor: distGood
+          ? Colors.onTertiaryContainer
+          : distBad
+            ? Colors.error
+            : Colors.onSurfaceVariant,
+        iconBg: distGood
+          ? 'rgba(74,225,118,0.2)'
+          : distBad
+            ? 'rgba(186,26,26,0.14)'
+            : 'rgba(198,198,205,0.25)',
+        label: 'DISTANCE',
+        value: distText
+      },
+      {
+        icon: 'devices' as const,
+        iconColor: Colors.primary,
+        iconBg: 'rgba(218,226,253,0.35)',
+        label: 'CAPTURE',
+        value: captureText
+      }
+    ];
+  })();
+
   const validationGrid = (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md }}>
-      {VALIDATIONS.map(v => (
+      {validationItems.map(v => (
         <View key={v.label} style={[styles.validationCard, isMd && { flex: 1, minWidth: 0 }]}>
           <View style={[styles.validationIconBox, { backgroundColor: v.iconBg }]}>
             <Icon name={v.icon} size={24} color={v.iconColor} />
           </View>
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={styles.validationLabel}>{v.label}</Text>
-            <Text style={styles.validationValue}>{v.value}</Text>
+            <Text style={styles.validationValue} numberOfLines={1}>{v.value}</Text>
           </View>
         </View>
       ))}
@@ -530,27 +1125,23 @@ export default function StartAssessmentScreen({ navigation }: any) {
       <Text style={styles.currentLabel}>CURRENT ASSESSMENT</Text>
 
       <Text style={[Typography.labelCaps, { fontSize: 10, color: Colors.onSurfaceVariant, marginBottom: Spacing.sm }]}>
-        TEST TYPE
+        TEST TYPE (AI MODEL)
       </Text>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: Spacing.sm, paddingBottom: Spacing.xs }}
-      >
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm }}>
         {TEST_TYPES.map(t => {
           const active = t.value === testType;
           return (
             <TouchableOpacity
               key={t.value}
               disabled={submitting}
-              onPress={() => setTestType(t.value)}
+              onPress={() => handleSelectTestType(t.value)}
               style={[styles.chip, active && styles.chipActive]}
             >
               <Text style={[styles.chipText, active && styles.chipTextActive]}>{t.label}</Text>
             </TouchableOpacity>
           );
         })}
-      </ScrollView>
+      </View>
 
       <Text
         style={[
@@ -567,7 +1158,7 @@ export default function StartAssessmentScreen({ navigation }: any) {
             <TouchableOpacity
               key={s}
               disabled={submitting}
-              onPress={() => setSport(s)}
+              onPress={() => handleSelectSport(s)}
               style={[styles.sportChip, active && styles.chipActive]}
             >
               <Text style={[styles.chipText, active && styles.chipTextActive]}>{s}</Text>
@@ -582,6 +1173,172 @@ export default function StartAssessmentScreen({ navigation }: any) {
       <Text style={[Typography.bodyMd, { color: Colors.onSurfaceVariant, marginTop: Spacing.sm, lineHeight: 26 }]}>
         {selectedTest.blurb} Your session is stored with a unique code and tracked end-to-end.
       </Text>
+
+      <View style={styles.aiSourceBox}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.sm }}>
+          <Text style={[Typography.labelCaps, { fontSize: 10, color: Colors.primary }]}>
+            VIDEO INPUT & AI SOURCE
+          </Text>
+          <View
+            style={[
+              styles.enginePill,
+              aiEngineStatus === 'online' ? styles.enginePillOnline : styles.enginePillWarn
+            ]}
+          >
+            <Text
+              style={[
+                styles.enginePillText,
+                { color: aiEngineStatus === 'online' ? Colors.onTertiaryContainer : Colors.onSurfaceVariant }
+              ]}
+            >
+              {aiEngineStatus === 'online'
+                ? 'FASTAPI AI ONLINE'
+                : aiEngineStatus === 'checking'
+                  ? 'CHECKING ENGINE...'
+                  : 'AI ENGINE OFFLINE'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, alignItems: 'center' }}>
+          <TouchableOpacity
+            style={[styles.uploadVideoBtn, submitting && styles.disabled]}
+            disabled={submitting}
+            onPress={handlePickVideo}
+          >
+            <Icon name="video-library" size={16} color={Colors.onPrimary} />
+            <Text style={styles.uploadVideoBtnText}>
+              {selectedVideo ? 'Change Video' : 'Select Video (.mp4)'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.chip, cameraActive && styles.chipActive]}
+            disabled={submitting}
+            onPress={() => (cameraActive ? stopWebcamStream() : void openWebcam())}
+          >
+            <Text style={[styles.chipText, cameraActive && styles.chipTextActive]}>
+              {cameraActive ? 'Close Camera' : 'Open Camera'}
+            </Text>
+          </TouchableOpacity>
+
+          {selectedTest.samples.map(sample => {
+            const activeSample = !selectedVideo && !cameraActive && selectedSampleVariant === sample.variant;
+            return (
+              <TouchableOpacity
+                key={sample.variant}
+                disabled={submitting}
+                onPress={() => {
+                  stopWebcamStream();
+                  setSelectedVideo(null);
+                  setSampleDirectFallback(false);
+                  setSelectedSampleVariant(sample.variant);
+                  setError(null);
+                  setInfo(null);
+                }}
+                style={[styles.chip, activeSample && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, activeSample && styles.chipTextActive]}>
+                  {sample.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {selectedVideo ? (
+          <View style={styles.selectedFileRow}>
+            <Icon name="movie" size={16} color={Colors.primary} />
+            <Text style={styles.selectedFileText} numberOfLines={1}>
+              {`${selectedVideo.name} (${selectedVideo.sizeMb} MB)`}
+            </Text>
+            <TouchableOpacity
+              disabled={submitting}
+              onPress={() => {
+                setSelectedVideo(null);
+                setSelectedSampleVariant(null);
+              }}
+            >
+              <Text style={styles.clearFileText}>Clear</Text>
+            </TouchableOpacity>
+          </View>
+        ) : selectedSampleVariant ? (
+          <View style={styles.selectedFileRow}>
+            <Icon name="play-circle-outline" size={16} color={Colors.secondary} />
+            <Text style={styles.selectedFileText} numberOfLines={1}>
+              {`Demo clip loaded: ${selectedTest.label} (${selectedSampleVariant})`}
+            </Text>
+            <TouchableOpacity
+              disabled={submitting}
+              onPress={() => setSelectedSampleVariant(null)}
+            >
+              <Text style={styles.clearFileText}>Clear</Text>
+            </TouchableOpacity>
+          </View>
+        ) : selectedTest.aiModel && selectedTest.samples.length === 0 ? (
+          <Text style={[Typography.bodyMd, { fontSize: 12, color: Colors.onSurfaceVariant, marginTop: Spacing.sm }]}>
+            Upload a side-view .mp4/.mov video or open Camera for {selectedTest.label}.
+          </Text>
+        ) : (
+          <Text style={[Typography.bodyMd, { fontSize: 12, color: Colors.onSurfaceVariant, marginTop: Spacing.sm }]}>
+            Select a video file, record from your camera, or preview a Demo clip above before analyzing.
+          </Text>
+        )}
+
+        {error ? (
+          <Text style={styles.inlineAiError}>{error}</Text>
+        ) : null}
+
+        <TouchableOpacity
+          style={[
+            styles.inlineAnalyzeBtn,
+            (!hasLoadedVideo || submitting || cameraActive) && { opacity: 0.7 }
+          ]}
+          disabled={submitting}
+          activeOpacity={0.85}
+          onPress={() => {
+            if (cameraActive) {
+              if (cameraRecording) stopWebcamRecording();
+              else beginWebcamRecording();
+              return;
+            }
+            if (recording) {
+              onStopRecording();
+              return;
+            }
+            void startAssessment();
+          }}
+        >
+          <Icon
+            name={
+              submitting
+                ? 'hourglass-top'
+                : cameraRecording
+                  ? 'stop'
+                  : cameraActive
+                    ? 'fiber-manual-record'
+                    : hasLoadedVideo
+                      ? 'play-arrow'
+                      : 'upload-file'
+            }
+            size={18}
+            color={Colors.onPrimary}
+          />
+          <Text style={styles.inlineAnalyzeBtnText}>
+            {submitting
+              ? (analysisPhaseLabel || 'RUNNING AI ANALYSIS...')
+              : cameraRecording
+                ? 'STOP CAMERA RECORDING'
+                : cameraActive
+                  ? 'START CAMERA RECORDING'
+                  : !hasLoadedVideo && selectedTest.aiModel
+                    ? 'SELECT VIDEO TO ANALYZE'
+                    : selectedTest.aiModel
+                      ? `ANALYZE ${selectedTest.label.toUpperCase()}`
+                      : 'START ASSESSMENT'}
+          </Text>
+        </TouchableOpacity>
+      </View>
       <View style={{ marginTop: Spacing.lg, gap: Spacing.md }}>
         {STEPS.map((step, i) => (
           <View key={step.title} style={{ flexDirection: 'row', gap: Spacing.md }}>
@@ -597,6 +1354,42 @@ export default function StartAssessmentScreen({ navigation }: any) {
       </View>
     </View>
   );
+
+  const liveMetricRows = (() => {
+    const isLowerBody = testType === 'sprint_100m' || testType === 'running_800m' || testType === 'sprint_acceleration';
+    const primaryJointLabel = isLowerBody ? 'KNEE ANGLE' : 'ELBOW ANGLE';
+    const primaryJointVal = isLowerBody ? liveTelemetry?.kneeAngle : liveTelemetry?.elbowAngle;
+    const distVal = liveTelemetry?.distanceMeters;
+    const confVal = liveTelemetry?.poseConfidencePct;
+
+    return [
+      {
+        label: 'EST. DISTANCE',
+        value: distVal != null ? `${distVal.toFixed(2)} m` : '--',
+        color:
+          distVal == null
+            ? '#ffffff'
+            : liveTelemetry?.distanceStatus === 'Good'
+              ? Colors.tertiaryFixed
+              : Colors.secondaryFixed
+      },
+      {
+        label: primaryJointLabel,
+        value: primaryJointVal != null ? `${primaryJointVal.toFixed(1)}°` : '--',
+        color: Colors.secondaryFixed
+      },
+      {
+        label: 'SPINE / LEAN',
+        value: liveTelemetry?.spineAngle != null ? `${liveTelemetry.spineAngle.toFixed(1)}°` : '--',
+        color: '#ffffff'
+      },
+      {
+        label: 'POSE VISIBILITY',
+        value: confVal && confVal > 0 ? `${Math.round(confVal)}%` : '--',
+        color: confVal && confVal >= 70 ? Colors.tertiaryFixed : '#ffffff'
+      }
+    ];
+  })();
 
   const biometricsCard = (
     <View style={styles.biometricsCard}>
@@ -615,7 +1408,7 @@ export default function StartAssessmentScreen({ navigation }: any) {
                 marginBottom: row === 0 ? Spacing.md : 0
               }}
             >
-              {LIVE_METRICS.slice(row, row + 2).map(m => (
+              {liveMetricRows.slice(row, row + 2).map(m => (
                 <View key={m.label} style={{ flex: 1 }}>
                   <Text style={styles.metricLabel}>{m.label}</Text>
                   <Text style={[styles.metricValue, { color: m.color }]}>{m.value}</Text>
@@ -626,7 +1419,7 @@ export default function StartAssessmentScreen({ navigation }: any) {
         </View>
       ) : (
         <View style={styles.metricsGrid}>
-          {LIVE_METRICS.map(m => (
+          {liveMetricRows.map(m => (
             <View key={m.label}>
               <Text style={styles.metricLabel}>{m.label}</Text>
               <Text style={[styles.metricValue, { color: m.color }]}>{m.value}</Text>
@@ -641,41 +1434,61 @@ export default function StartAssessmentScreen({ navigation }: any) {
           onPress={startAssessment}
         >
           <Text style={styles.historicalBtnText}>
-            {submitting ? 'STARTING SESSION...' : 'START RECORDING SESSION'}
+            {submitting
+              ? 'ANALYZING...'
+              : cameraRecording
+                ? 'STOP CAMERA RECORDING'
+                : cameraActive
+                  ? 'START CAMERA RECORDING'
+                  : hasLoadedVideo
+                    ? 'RUN AI ANALYSIS'
+                    : 'SELECT VIDEO'}
           </Text>
         </TouchableOpacity>
       </View>
     </View>
   );
 
+  const reliabilityPct = Math.round(liveTelemetry?.poseConfidencePct ?? 0);
+  const reliabilityLabel =
+    !cameraActive && !activePreviewUrl
+      ? 'STANDBY'
+      : reliabilityPct >= 80
+        ? `EXCELLENT (${reliabilityPct}%)`
+        : reliabilityPct >= 55
+          ? `GOOD (${reliabilityPct}%)`
+          : liveTelemetry?.poseDetected
+            ? `LOW (${reliabilityPct}%)`
+            : 'SEARCHING POSE';
+
   const reliabilityCard = (
     <View style={[styles.infoCard, isMd && { backgroundColor: Glass.backgroundColor, borderColor: Glass.borderColor }]}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing.sm }}>
-        <Text style={styles.cardCapsLabel}>RELIABILITY SCORE</Text>
-        <Text style={styles.reliabilityValue}>EXCELLENT</Text>
+        <Text style={styles.cardCapsLabel}>POSE TRACKING CONFIDENCE</Text>
+        <Text style={styles.reliabilityValue}>{reliabilityLabel}</Text>
       </View>
       <View style={styles.reliabilityTrack}>
-        <View style={[styles.reliabilityFill, { width: '92%' }]} />
+        <View style={[styles.reliabilityFill, { width: `${Math.min(100, Math.max(0, reliabilityPct))}%` }]} />
       </View>
       <Text style={styles.reliabilityNote}>
-        Calculated based on lighting, motion blur, and skeleton confidence intervals.
+        Live MediaPipe landmark visibility and estimated monocular distance from the active video frame.
       </Text>
     </View>
   );
 
   return (
     <View style={styles.root}>
-      <View style={[styles.header, { paddingHorizontal: padH }]}>
-        <TouchableOpacity
-          style={{ flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.md }}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={styles.brand}>TalentScope AI</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      <View style={[styles.header, { paddingTop: headerTop, paddingHorizontal: padH }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.md }}>
+          <BrandLogo navigation={navigation} style={styles.brand} />
+          <TouchableOpacity
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+            onPress={() => navigation.goBack()}
+          >
             <Icon name="arrow-back-ios" size={13} color={Colors.onSurfaceVariant} />
             <Text style={styles.backLabel}>BACK TO ANALYTICS</Text>
-          </View>
-        </TouchableOpacity>
+          </TouchableOpacity>
+        </View>
         <TouchableOpacity
           style={[styles.headerRecordBtn, submitting && styles.disabled]}
           activeOpacity={0.85}
@@ -683,11 +1496,22 @@ export default function StartAssessmentScreen({ navigation }: any) {
           onPress={() => (recording ? onStopRecording() : startAssessment())}
         >
           <Text style={styles.headerRecordText}>
-            {submitting ? 'STARTING...' : recording ? 'STOP RECORDING' : 'START ASSESSMENT'}
+            {submitting
+              ? 'ANALYZING AI...'
+              : cameraRecording || recording
+                ? 'STOP RECORDING'
+                : cameraActive
+                  ? 'START REC'
+                  : selectedTest.aiModel && !hasLoadedVideo
+                    ? 'SELECT VIDEO'
+                    : selectedTest.aiModel
+                      ? 'RUN AI ANALYSIS'
+                      : 'START ASSESSMENT'}
           </Text>
         </TouchableOpacity>
       </View>
 
+      <ScrollView contentContainerStyle={{ paddingBottom: isLg ? 0 : 96 }} showsVerticalScrollIndicator={false}>
       {error ? (
         <View style={[styles.errorBanner, { marginHorizontal: padH }]}>
           <Icon name="error-outline" size={18} color={Colors.onError} />
@@ -778,21 +1602,8 @@ export default function StartAssessmentScreen({ navigation }: any) {
         )}
       </View>
 
-      {isLg && (
-        <View style={styles.desktopFooter}>
-          <View style={{ gap: Spacing.xs }}>
-            <Text style={styles.footerBrand}>TalentScope AI</Text>
-            <Text style={styles.footerCopy}>© 2024 TalentScope AI. Professional Grade Performance Analysis.</Text>
-          </View>
-          <View style={{ flexDirection: 'row', gap: Spacing.lg }}>
-            {['Privacy Policy', 'Terms of Service', 'AI Ethics', 'Contact Support'].map(l => (
-              <Text key={l} style={styles.footerLink}>
-                {l}
-              </Text>
-            ))}
-          </View>
-        </View>
-      )}
+      <AppFooter navigation={navigation} />
+      </ScrollView>
     </View>
   );
 }
@@ -800,9 +1611,7 @@ export default function StartAssessmentScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   header: {
-    paddingTop: 44,
     paddingBottom: Spacing.sm,
-    paddingHorizontal: Spacing.marginMobile,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -901,9 +1710,8 @@ const styles = StyleSheet.create({
   errorBannerText: { flex: 1, fontFamily: 'Inter_600SemiBold', fontSize: 13, color: Colors.onError },
   disabled: { opacity: 0.6 },
   body: {
-    flex: 1,
     padding: Spacing.marginMobile,
-    paddingBottom: 120,
+    paddingBottom: Spacing.xl,
     gap: Spacing.md
   },
   cameraCard: {
@@ -1064,6 +1872,66 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     backgroundColor: Colors.surfaceContainerLowest
   },
+  aiSourceBox: {
+    marginTop: Spacing.md,
+    padding: Spacing.md,
+    borderRadius: 12,
+    backgroundColor: Colors.surfaceContainerHigh,
+    borderWidth: 1,
+    borderColor: 'rgba(198,198,205,0.35)'
+  },
+  enginePill: {
+    borderRadius: 999,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3
+  },
+  enginePillOnline: { backgroundColor: 'rgba(74,225,118,0.2)' },
+  enginePillWarn: { backgroundColor: 'rgba(198,198,205,0.3)' },
+  enginePillText: { ...Typography.labelCaps, fontSize: 9, letterSpacing: 1 },
+  uploadVideoBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Colors.primary,
+    borderRadius: 999,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs
+  },
+  uploadVideoBtnText: { ...Typography.labelCaps, fontSize: 10, color: Colors.onPrimary },
+  selectedFileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(198,198,205,0.3)'
+  },
+  selectedFileText: { flex: 1, ...Typography.bodyMd, fontSize: 12, color: Colors.onSurface },
+  clearFileText: { ...Typography.labelCaps, fontSize: 10, color: Colors.error },
+  inlineAiError: {
+    marginTop: Spacing.sm,
+    fontSize: 12,
+    fontFamily: 'Inter_600SemiBold',
+    color: Colors.error
+  },
+  inlineAnalyzeBtn: {
+    marginTop: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    backgroundColor: Colors.secondary,
+    borderRadius: 10,
+    paddingVertical: Spacing.sm + 2,
+    paddingHorizontal: Spacing.md
+  },
+  inlineAnalyzeBtnText: {
+    ...Typography.labelCaps,
+    fontSize: 11,
+    letterSpacing: 1.4,
+    color: Colors.onSecondary
+  },
   stepNumberCircle: {
     width: 32,
     height: 32,
@@ -1121,19 +1989,5 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     color: Colors.onSurfaceVariant,
     marginTop: Spacing.sm
-  },
-  desktopFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: Spacing.md,
-    paddingVertical: Spacing.xl,
-    paddingHorizontal: Spacing.marginDesktop,
-    backgroundColor: Colors.surfaceContainerLowest,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(198,198,205,0.1)'
-  },
-  footerBrand: { ...Typography.headlineMd, letterSpacing: -0.8, color: Colors.primary },
-  footerCopy: { ...Typography.bodyMd, fontSize: 14, color: Colors.onSurfaceVariant, opacity: 0.8 },
-  footerLink: { ...Typography.bodyMd, color: Colors.onSurfaceVariant, opacity: 0.8 }
+  }
 });

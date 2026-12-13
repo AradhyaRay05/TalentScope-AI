@@ -70,7 +70,11 @@ const apiRequest = async (
   }
 
   if (!response.ok) {
-    const err: any = new Error(data?.message || 'API request failed');
+    const detailed =
+      Array.isArray(data?.errors) && data.errors.length > 0
+        ? data.errors.join(' • ')
+        : data?.message || 'API request failed';
+    const err: any = new Error(detailed);
     err.status = response.status;
     throw err;
   }
@@ -86,6 +90,12 @@ export const registerAthlete = async (userData: any) => {
 
 export const loginUser = async (credentials: { phone?: string; email?: string; password: string }) => {
   const res = await apiRequest('/auth/login', 'POST', credentials);
+  if (res.token) setAuthToken(res.token);
+  return res;
+};
+
+export const googleSignIn = async (payload: { idToken?: string; accessToken?: string }) => {
+  const res = await apiRequest('/auth/google', 'POST', payload);
   if (res.token) setAuthToken(res.token);
   return res;
 };
@@ -204,4 +214,154 @@ export const getCoachAthleteProgress = async (athleteId: string) => {
 
 export const getCoachAthleteInjuryRisk = async (athleteId: string) => {
   return await apiRequest(`/coaches/me/athletes/${athleteId}/injury-risk`, 'GET');
+};
+
+export const getAiModels = async () => {
+  return await apiRequest('/assessments/models', 'GET');
+};
+
+export interface AnalyzeAssessmentOptions {
+  testType?: string;
+  videoFile?: Blob | null;
+  videoUri?: string | null;
+  fileName?: string;
+  mimeType?: string;
+  useSample?: boolean;
+  sampleVariant?: string;
+}
+
+export const analyzeAssessment = async (
+  assessmentId: string,
+  options: AnalyzeAssessmentOptions = {}
+) => {
+  const {
+    testType,
+    videoFile,
+    videoUri,
+    fileName = 'assessment.mp4',
+    mimeType = 'video/mp4',
+    useSample = false,
+    sampleVariant = 'default'
+  } = options;
+
+  let binaryPayload: Blob | null = videoFile || null;
+  if (!binaryPayload && videoUri) {
+    const uriRes = await fetch(videoUri);
+    binaryPayload = await uriRes.blob();
+  }
+
+  if (!binaryPayload) {
+    return await apiRequest(
+      `/assessments/${assessmentId}/analyze`,
+      'POST',
+      {
+        testType,
+        useSample: Boolean(useSample),
+        sampleVariant
+      },
+      { timeoutMs: 120000 }
+    );
+  }
+
+  const headers: Record<string, string> = {
+    'Content-Type': mimeType || 'application/octet-stream',
+    'X-File-Name': encodeURIComponent(fileName || 'assessment.mp4'),
+    'X-Mime-Type': mimeType || 'video/mp4'
+  };
+  if (testType) headers['X-Test-Type'] = testType;
+  if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 120000);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/assessments/${assessmentId}/analyze`, {
+      method: 'POST',
+      headers,
+      body: binaryPayload,
+      signal: controller.signal
+    });
+  } catch (e: any) {
+    if (e?.name === 'AbortError') {
+      throw new Error('AI analysis timed out. Please try a shorter video clip.');
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+
+  let data: any = null;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error('Malformed response from AI analysis endpoint');
+  }
+
+  if (!response.ok) {
+    const err: any = new Error(data?.message || 'AI analysis failed');
+    err.status = response.status;
+    err.code = data?.code;
+    throw err;
+  }
+  return data;
+};
+
+export interface LiveFrameTelemetry {
+  poseDetected: boolean;
+  fullBodyVisible: boolean;
+  anklesVisible: boolean;
+  distanceMeters: number | null;
+  distanceStatus: 'Good' | 'Too Close' | 'Too Far' | 'Searching';
+  distanceBasis: string | null;
+  lightingLux: number;
+  lightingStatus: 'Optimal' | 'Dim' | 'Low Light';
+  poseConfidencePct: number;
+  elbowAngle: number | null;
+  kneeAngle: number | null;
+  spineAngle: number | null;
+  width: number;
+  height: number;
+}
+
+export const analyzeLiveFrame = async (
+  imageBlob: Blob,
+  testType: string = 'pushup_track'
+): Promise<LiveFrameTelemetry | null> => {
+  const headers: Record<string, string> = {
+    'Content-Type': 'image/jpeg',
+    'X-Test-Type': testType
+  };
+  if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const res = await fetch(`${API_BASE_URL}/assessments/live-frame`, {
+      method: 'POST',
+      headers,
+      body: imageBlob,
+      signal: controller.signal
+    });
+    if (res.ok) {
+      const json = await res.json();
+      return json?.data ?? null;
+    }
+    if (res.status === 404 && __DEV__) {
+      // Fallback directly to local FastAPI port 8000 if older backend process hasn't restarted yet
+      const form = new FormData();
+      form.append('test_type', testType);
+      form.append('image', imageBlob, 'frame.jpg');
+      const directUrl = API_BASE_URL.replace(/:\d+\/api$/, ':8000/analyze-frame');
+      const dRes = await fetch(directUrl, { method: 'POST', body: form, signal: controller.signal });
+      if (dRes.ok) {
+        const dJson = await dRes.json();
+        return dJson?.data ?? null;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 };

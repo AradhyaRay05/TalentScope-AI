@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -10,107 +10,198 @@ import {
 } from 'react-native';
 import { MaterialIcons as Icon } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../theme/colors';
-import { registerAthlete } from '../../services/api';
+import PublicNavbar from '../../components/PublicNavbar';
+import GoogleLogo from '../../components/GoogleLogo';
+import InfoModal, { InfoModalTopic } from '../../components/InfoModal';
+import { registerAthlete, googleSignIn } from '../../services/api';
+import { requestGoogleAccessToken } from '../../services/googleAuth';
 import { saveSession } from '../../services/session';
+import { ACTIVE_SPORTS, ActiveSport } from '../../constants/sports';
 
 const GENDERS = ['Select Gender', 'Male', 'Female', 'Non-binary', 'Prefer not to say'];
 
-export default function SignupScreen({ navigation }: any) {
+const mapGenderValue = (label: string): 'male' | 'female' | 'other' | undefined => {
+  if (label === 'Male') return 'male';
+  if (label === 'Female') return 'female';
+  if (label === 'Non-binary' || label === 'Prefer not to say') return 'other';
+  return undefined;
+};
+
+export default function SignupScreen({ navigation, route }: any) {
   const { width } = useWindowDimensions();
   const isMd = width >= 768;
   const isLg = width >= 1024;
+  const redirectTo = route?.params?.redirectTo;
+  const reasonParam: string = route?.params?.reason || '';
   const padH = isMd ? Spacing.marginDesktop : Spacing.marginMobile;
   const container = { alignSelf: 'center' as const, width: '100%' as const, maxWidth: 672 };
   const [form, setForm] = useState({
     name: '',
+    email: '',
     age: '',
     gender: '',
     weight: '',
     height: '',
-    sports: '',
     phone: '',
     password: '',
     confirmPassword: ''
   });
+  const [selectedSports, setSelectedSports] = useState<ActiveSport[]>([]);
   const [genderIndex, setGenderIndex] = useState(0);
   const [showGenderSheet, setShowGenderSheet] = useState(false);
-  const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [marketing, setMarketing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState('');
-  const otpRefs = useRef<Array<TextInput | null>>([]);
-  const [secondsLeft, setSecondsLeft] = useState(119);
+  const [legalTopic, setLegalTopic] = useState<InfoModalTopic | null>(null);
 
-  useEffect(() => {
-    if (secondsLeft <= 0) return;
-    const t = setTimeout(() => setSecondsLeft(s => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [secondsLeft]);
-
-  const formatTimer = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`;
-
-  const handleOtpChange = (text: string, index: number) => {
-    const digit = text.replace(/[^0-9]/g, '').slice(-1);
-    const next = [...otp];
-    next[index] = digit;
-    setOtp(next);
-    if (digit && index < otp.length - 1) {
-      otpRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpBackspace = (key: string, index: number) => {
-    if (key === 'Backspace' && !otp[index] && index > 0) {
-      otpRefs.current[index - 1]?.focus();
+  const handleGoogleSignup = async () => {
+    if (submitting || googleBusy) return;
+    setGoogleBusy(true);
+    setError('');
+    try {
+      const accessToken = await requestGoogleAccessToken();
+      const res = await googleSignIn({ accessToken });
+      if (res?.token) {
+        await saveSession(res.token, res.user || res.data || null);
+        const role = res?.user?.role || res?.data?.user?.role || 'athlete';
+        if (role === 'coach') {
+          navigation.replace('CoachDashboard');
+          return;
+        }
+        if (redirectTo?.name) {
+          navigation.replace(redirectTo.name, redirectTo.params);
+          return;
+        }
+        navigation.replace('MainTabs');
+        return;
+      }
+      setError('Google sign-up failed. Please try again.');
+    } catch (e: any) {
+      setError(e?.message || 'Google sign-up failed. Please try again.');
+    } finally {
+      setGoogleBusy(false);
     }
   };
 
   const handleSubmit = async () => {
-    if (submitting) return;
+    if (submitting || googleBusy) return;
+    const trimmedName = form.name.trim();
+    const trimmedPhone = form.phone.trim();
+    const trimmedEmail = form.email.trim().toLowerCase();
+
+    if (!trimmedName || !trimmedPhone || !form.password) {
+      setError('Please enter your name, phone number, and password.');
+      return;
+    }
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (form.password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+    if (form.password !== form.confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+
+    const parsedAge = form.age.trim() ? Number(form.age) : undefined;
+    if (parsedAge !== undefined && (Number.isNaN(parsedAge) || parsedAge < 5 || parsedAge > 100)) {
+      setError('Age must be between 5 and 100.');
+      return;
+    }
+    const parsedWeight = form.weight.trim() ? Number(form.weight) : undefined;
+    if (parsedWeight !== undefined && (Number.isNaN(parsedWeight) || parsedWeight < 20 || parsedWeight > 300)) {
+      setError('Weight must be between 20 and 300 kg.');
+      return;
+    }
+    const parsedHeight = form.height.trim() ? Number(form.height) : undefined;
+    if (parsedHeight !== undefined && (Number.isNaN(parsedHeight) || parsedHeight < 50 || parsedHeight > 260)) {
+      setError('Height must be between 50 and 260 cm.');
+      return;
+    }
+    if (!acceptTerms) {
+      setError('Please accept the Terms of Service and Privacy Policy to continue.');
+      return;
+    }
+
+    if (selectedSports.length === 0) {
+      setError('Please select at least one preferred sport from our 4 active AI events.');
+      return;
+    }
+
     setSubmitting(true);
     setError('');
     try {
       const res = await registerAthlete({
-        name: form.name,
-        phone: form.phone,
+        name: trimmedName,
+        email: trimmedEmail || undefined,
+        phone: trimmedPhone,
         password: form.password,
-        age: form.age ? Number(form.age) : undefined,
-        weight: form.weight ? Number(form.weight) : undefined,
-        height: form.height ? Number(form.height) : undefined,
-        primarySport: form.sports,
-        preferredSports: form.sports ? [form.sports] : undefined
+        age: parsedAge,
+        gender: genderIndex > 0 ? mapGenderValue(GENDERS[genderIndex]) : undefined,
+        weight: parsedWeight,
+        height: parsedHeight,
+        primarySport: selectedSports[0],
+        preferredSports: selectedSports
       });
       if (res?.token) {
         await saveSession(res.token, res.user || res.data || null);
-      }
-      setTimeout(() => {
-        setSubmitting(false);
+        if (redirectTo?.name) {
+          navigation.replace(redirectTo.name, redirectTo.params);
+          return;
+        }
         navigation.replace('MainTabs');
-      }, 500);
+        return;
+      }
+      setError('Registration succeeded, but no session token was returned.');
     } catch (e: any) {
-      setSubmitting(false);
       setError(e?.message || 'Registration failed. Please try again.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const setField = (key: keyof typeof form) => (value: string) =>
     setForm(prev => ({ ...prev, [key]: value }));
 
+  const toggleSport = (sport: ActiveSport) => {
+    setSelectedSports(prev =>
+      prev.includes(sport) ? prev.filter(s => s !== sport) : [...prev, sport]
+    );
+  };
+
   return (
     <View style={styles.root}>
-      <View style={[styles.header, { paddingHorizontal: padH }, isLg && { justifyContent: 'flex-start' }]}>
-        <Text style={styles.brand}>TalentScope AI</Text>
-      </View>
+      <PublicNavbar
+        navigation={navigation}
+        activeScreen="Signup"
+        authParams={redirectTo ? { redirectTo, reason: reasonParam } : undefined}
+      />
 
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingHorizontal: padH }, container, isMd && { paddingVertical: Spacing.xl }]}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={[styles.pageTitle, isMd && Typography.headlineLg]}>Create your elite profile.</Text>
+        <Text style={[styles.pageTitle, isMd && Typography.headlineLg]}>Create your athlete profile.</Text>
         <Text style={[Typography.bodyLg, { color: Colors.onSurfaceVariant }]}>
-          Join the next generation of athletic intelligence. Complete your profile to begin your transformation.
+          Set up your profile to record movement assessments, track progress, and connect with coaches.
         </Text>
+
+        <TouchableOpacity
+          style={[styles.googleBtn, (submitting || googleBusy) && { opacity: 0.7 }]}
+          activeOpacity={0.85}
+          disabled={submitting || googleBusy}
+          onPress={handleGoogleSignup}
+        >
+          <GoogleLogo size={20} />
+          <Text style={styles.googleText}>
+            {googleBusy ? 'Connecting to Google...' : 'Continue with Google'}
+          </Text>
+        </TouchableOpacity>
 
         {/* Section 01 */}
         <View style={styles.sectionHeadingRow}>
@@ -177,22 +268,48 @@ export default function SignupScreen({ navigation }: any) {
               </Field>
             </View>
           </View>
-          <Field label="PREFERRED SPORTS">
-            <TextInput
-              value={form.sports}
-              onChangeText={setField('sports')}
-              placeholder="e.g. High Jump, Long Jump, Sprinting"
-              placeholderTextColor="rgba(118,119,125,0.5)"
-              style={styles.input}
-            />
+          <Field label="PREFERRED SPORTS (SELECT ACTIVE AI EVENTS)">
+            <View style={styles.sportsChipsWrap}>
+              {ACTIVE_SPORTS.map(sport => {
+                const active = selectedSports.includes(sport);
+                return (
+                  <TouchableOpacity
+                    key={sport}
+                    activeOpacity={0.85}
+                    onPress={() => toggleSport(sport)}
+                    style={[styles.sportChip, active && styles.sportChipActive]}
+                  >
+                    <Icon
+                      name={active ? 'check-circle' : 'add-circle-outline'}
+                      size={16}
+                      color={active ? Colors.onPrimary : Colors.onSurfaceVariant}
+                    />
+                    <Text style={[styles.sportChipText, active && styles.sportChipTextActive]}>
+                      {sport}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </Field>
           <Field label="CONTACT NUMBER">
             <TextInput
               value={form.phone}
               onChangeText={setField('phone')}
-              placeholder="+1 (555) 000-0000"
+              placeholder="+91 98765 43210"
               placeholderTextColor="rgba(118,119,125,0.5)"
               keyboardType="phone-pad"
+              style={styles.input}
+            />
+          </Field>
+          <Field label="EMAIL (OPTIONAL)">
+            <TextInput
+              value={form.email}
+              onChangeText={setField('email')}
+              placeholder="you@example.com"
+              placeholderTextColor="rgba(118,119,125,0.5)"
+              autoCapitalize="none"
+              keyboardType="email-address"
               style={styles.input}
             />
           </Field>
@@ -226,43 +343,27 @@ export default function SignupScreen({ navigation }: any) {
 
         {/* Section 02 */}
         <View style={[styles.sectionHeadingRow, { marginTop: Spacing.xl }]}>
-          <Text style={styles.sectionHeading}>02 VERIFICATION & ACCESS</Text>
+          <Text style={styles.sectionHeading}>02 TERMS & CONSENT</Text>
           <View style={styles.sectionRule} />
         </View>
-        <Text style={styles.otpLabel}>SMS VERIFICATION CODE</Text>
-        <View style={styles.otpRow}>
-          {otp.map((digit, i) => (
-            <TextInput
-              key={i}
-              ref={ref => {
-                otpRefs.current[i] = ref;
-              }}
-              value={digit}
-              onChangeText={t => handleOtpChange(t, i)}
-              onKeyPress={({ nativeEvent }) => handleOtpBackspace(nativeEvent.key, i)}
-              maxLength={1}
-              keyboardType="number-pad"
-              style={styles.otpInput}
-            />
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: Spacing.sm }}>
-          <Text style={styles.timerText}>CODE EXPIRES IN {formatTimer}</Text>
-          <TouchableOpacity onPress={() => setSecondsLeft(119)}>
-            <Text style={styles.resendText}> RESEND</Text>
-          </TouchableOpacity>
-        </View>
 
-        <View style={{ marginTop: Spacing.md, gap: Spacing.md }}>
+        <View style={{ marginTop: Spacing.sm, gap: Spacing.md }}>
           <CheckboxRow checked={acceptTerms} onToggle={() => setAcceptTerms(v => !v)}>
             <Text style={styles.checkboxText}>
-              I accept the <Text style={styles.linkText}>Terms and Conditions</Text> and{' '}
-              <Text style={styles.linkText}>Privacy Policy</Text>.
+              I accept the{' '}
+              <Text style={styles.linkText} onPress={() => setLegalTopic('Terms of Service')}>
+                Terms of Service
+              </Text>{' '}
+              and{' '}
+              <Text style={styles.linkText} onPress={() => setLegalTopic('Privacy Policy')}>
+                Privacy Policy
+              </Text>
+              .
             </Text>
           </CheckboxRow>
           <CheckboxRow checked={marketing} onToggle={() => setMarketing(v => !v)}>
             <Text style={styles.checkboxText}>
-              Receive elite performance insights, industry updates, and marketing offers.
+              Receive assessment reminders and training tips.
             </Text>
           </CheckboxRow>
         </View>
@@ -280,11 +381,11 @@ export default function SignupScreen({ navigation }: any) {
           disabled={submitting}
         >
           <Text style={styles.submitText}>
-            {submitting ? 'CREATING PROFILE...' : 'CREATE ACCOUNT & VERIFY'}
+            {submitting ? 'CREATING PROFILE...' : 'CREATE ACCOUNT'}
           </Text>
           {!submitting && <Icon name="check-circle" size={18} color="#ffffff" />}
         </TouchableOpacity>
-        <Text style={styles.copyright}>TALENTSCOPE AI © 2024 • ELITE PERFORMANCE ANALYTICS</Text>
+        <Text style={styles.copyright}>TALENTSCOPE AI © 2026 • BUILT FOR INDIAN ATHLETES</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'center' }}>
           <Text style={[Typography.bodyMd, { color: Colors.onSurfaceVariant }]}>Already have an account? </Text>
           <TouchableOpacity onPress={() => navigation.navigate('Login')}>
@@ -313,6 +414,7 @@ export default function SignupScreen({ navigation }: any) {
           </View>
         </View>
       )}
+      <InfoModal topic={legalTopic} onClose={() => setLegalTopic(null)} />
     </View>
   );
 }
@@ -365,6 +467,24 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     marginBottom: Spacing.xs
   },
+  googleBtn: {
+    marginTop: Spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    borderWidth: 1,
+    borderColor: '#dadce0',
+    backgroundColor: '#ffffff',
+    borderRadius: 8,
+    paddingVertical: Spacing.sm,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 2,
+    elevation: 1
+  },
+  googleText: { fontFamily: 'Inter_600SemiBold', fontSize: 15, fontWeight: '600', color: '#1f1f1f' },
   sectionHeadingRow: {
     marginTop: Spacing.lg,
     marginBottom: Spacing.md
@@ -401,33 +521,35 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between'
   },
   selectText: { fontSize: 17, fontFamily: 'Inter_400Regular', color: Colors.onSurface },
-  otpLabel: {
-    ...Typography.labelCaps,
-    fontSize: 11,
-    color: Colors.onSurfaceVariant,
-    marginBottom: Spacing.sm
-  },
-  otpRow: {
+  sportsChipsWrap: {
     flexDirection: 'row',
-    justifyContent: 'flex-start',
-    gap: Spacing.sm
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+    paddingTop: Spacing.xs
   },
-  otpInput: {
-    width: 48,
-    height: 64,
-    textAlign: 'center',
-    backgroundColor: Colors.surfaceContainerLow,
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-    borderBottomWidth: 2,
+  sportChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
     borderColor: Colors.outlineVariant,
-    fontFamily: 'Geist_600SemiBold',
-    fontSize: 24,
-    fontWeight: '600',
-    color: Colors.onSurface
+    borderRadius: 999,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs + 2,
+    backgroundColor: Colors.surfaceContainerLowest
   },
-  timerText: { ...Typography.monoData, fontSize: 10, color: Colors.onSurfaceVariant },
-  resendText: { ...Typography.labelCaps, fontSize: 10, color: Colors.secondary },
+  sportChipActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary
+  },
+  sportChipText: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 13,
+    color: Colors.onSurfaceVariant
+  },
+  sportChipTextActive: {
+    color: Colors.onPrimary
+  },
   checkboxRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',

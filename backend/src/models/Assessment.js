@@ -88,7 +88,11 @@ const AssessmentSchema = new mongoose.Schema(
         'countermovement_jump',
         'agility_t_drill',
         'landing_mechanics',
-        'posture_alignment'
+        'posture_alignment',
+        'pushup_track',
+        'sprint_100m',
+        'running_800m',
+        'shotput'
       ],
       default: 'unilateral_squat'
     },

@@ -1,0 +1,10 @@
+pushupvenv/
+venv/
+__pycache__/
+*.pyc
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+data/videos/*.mp4
+outputs/videos/*.mp4

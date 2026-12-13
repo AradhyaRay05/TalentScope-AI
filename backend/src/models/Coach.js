@@ -30,7 +30,7 @@ const CoachSchema = new mongoose.Schema(
     },
     hourlyRate: {
       type: String,
-      default: '$100/hr'
+      default: '₹1,000/hr'
     },
     verified: {
       type: Boolean,
@@ -54,7 +54,7 @@ const CoachSchema = new mongoose.Schema(
     },
     affiliation: {
       type: String,
-      default: 'Olympic Training Center'
+      default: 'National Sports Performance Center'
     },
     availableForConsultation: {
       type: Boolean,

@@ -103,3 +103,14 @@ repro.cjs
 repro*.cjs
 *.png
 !mobile/src/**/*.png
+
+# =============================================
+# Python / AI Service
+# =============================================
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+ai-service/pyrightconfig.json

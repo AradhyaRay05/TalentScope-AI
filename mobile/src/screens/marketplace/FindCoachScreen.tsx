@@ -2,47 +2,59 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, Image, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, useWindowDimensions, StyleSheet } from 'react-native';
 import { MaterialIcons as Icon } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, Glass } from '../../theme/colors';
-import { CONTAINER_MAX } from '../../theme/useResponsive';
+import { CONTAINER_MAX, useHeaderPaddingTop } from '../../theme/useResponsive';
+import BrandLogo from '../../components/BrandLogo';
+import { DesktopSideNav } from '../dashboard/AthleteDashboardScreen';
+import InfoModal, { InfoModalTopic } from '../../components/InfoModal';
+import { formatInrRate } from '../../utils/currency';
 import { getCoaches } from '../../services/api';
 
 const PACKAGES = [
   {
-    label: 'FOUNDATION',
-    price: '$49',
+    label: 'STARTER',
+    price: '₹199',
     dark: false,
     features: [
-      { text: '3 AI Assessments/mo', included: true },
-      { text: 'Public Marketplace Access', included: true },
-      { text: 'Elite Biometric Tracking', included: false }
+      { text: '5 AI Assessments / mo', included: true },
+      { text: 'Coach Marketplace Access', included: true },
+      { text: 'Injury Risk Heatmaps', included: false }
     ],
-    cta: 'Select Foundation'
+    cta: 'Select Starter'
   },
   {
-    label: 'ELITE PERFORMANCE',
-    price: '$199',
+    label: 'PRO ATHLETE',
+    price: '₹499',
     dark: true,
     features: [
       { text: 'Unlimited AI Assessments', included: true },
-      { text: '1-on-1 Strategy Session', included: true },
-      { text: 'Full Biometric Dashboard', included: true }
+      { text: '1-on-1 Coach Consultation', included: true },
+      { text: 'Full Biomechanics & Risk Reports', included: true }
     ],
-    cta: 'Get Elite Access'
+    cta: 'Get Pro Access'
   },
   {
-    label: 'TEAM / PRO',
-    price: '$499',
+    label: 'ACADEMY / TEAM',
+    price: '₹1,499',
     dark: false,
     features: [
       { text: 'Multi-Athlete Monitoring', included: true },
-      { text: 'Custom AI Integration', included: true },
-      { text: 'Dedicated Support API', included: true }
+      { text: 'Academy Coach Dashboard', included: true },
+      { text: 'Priority Support', included: true }
     ],
-    cta: 'Contact Enterprise'
+    cta: 'Contact Academy Team'
   }
 ];
 
-const SPORT_OPTIONS = ['All Sports', 'Football / Soccer', 'Athletics', 'Swimming', 'Strength & Conditioning'];
-const EXP_OPTIONS = ['Any Years', '5+ Years', '10+ Years', 'Professional Only'];
+const SPORT_OPTIONS = [
+  'All Sports',
+  'Athletics',
+  'Cricket',
+  'Football',
+  'Badminton',
+  'Swimming',
+  'Strength & Conditioning'
+];
+const EXP_OPTIONS = ['Any Experience', '5+ Years', '10+ Years', 'National Level'];
 
 export default function FindCoachScreen({ navigation }: any) {
   const { width } = useWindowDimensions();
@@ -50,6 +62,7 @@ export default function FindCoachScreen({ navigation }: any) {
   const isLg = width >= 1024;
   const isXL = width >= 1280;
   const padH = isMd ? Spacing.marginDesktop : Spacing.marginMobile;
+  const headerTop = useHeaderPaddingTop();
   const container = { alignSelf: 'center' as const, width: '100%' as const, maxWidth: CONTAINER_MAX };
 
   const grid = (nodes: React.ReactNode[], cols: number, gap: number) => {
@@ -79,6 +92,7 @@ export default function FindCoachScreen({ navigation }: any) {
   const [coaches, setCoaches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [modalTopic, setModalTopic] = useState<InfoModalTopic | null>(null);
 
   const loadCoaches = async (opts?: { search?: string; specialty?: string }) => {
     setLoading(true);
@@ -109,17 +123,21 @@ export default function FindCoachScreen({ navigation }: any) {
     specialty: (c.title || (Array.isArray(c.specialties) && c.specialties[0]) || '').toUpperCase(),
     name: c.name || 'Coach',
     exp: c.experienceYears != null ? `${c.experienceYears}+ Years of Experience` : null,
-    price: c.hourlyRate != null && c.hourlyRate !== '' ? String(c.hourlyRate) : null,
+    price: formatInrRate(c.hourlyRate),
     quote: c.bio ? `"${c.bio}"` : null,
     tags: Array.isArray(c.specialties) ? c.specialties.slice(0, 3) : []
   }));
 
   return (
-    <View style={[styles.root, isLg && { flexDirection: 'row' }]}>
-      {isLg && <SideNav navigation={navigation} />}
-      <View style={{ flex: 1 }}>
-      <View style={styles.header}>
-        <Text style={styles.brand}>TalentScope AI</Text>
+    <View style={styles.root}>
+      {isLg && <DesktopSideNav navigation={navigation} activeKey="coach" />}
+      <View style={isLg ? { flex: 1, marginLeft: 256 } : { flex: 1 }}>
+      <View style={[styles.header, { paddingTop: isLg ? 14 : headerTop, paddingHorizontal: padH }]}>
+        {isLg ? (
+          <Text style={styles.headerPageTitle}>Coach Marketplace</Text>
+        ) : (
+          <BrandLogo navigation={navigation} style={styles.brand} />
+        )}
         <View style={styles.headerSearch}>
           <Icon name="search" size={18} color={Colors.onSurfaceVariant} />
           <TextInput
@@ -127,7 +145,7 @@ export default function FindCoachScreen({ navigation }: any) {
             onChangeText={setSearchQuery}
             onSubmitEditing={applyFilters}
             returnKeyType="search"
-            placeholder="Search experts..."
+            placeholder="Search coaches..."
             placeholderTextColor="rgba(118,119,125,0.6)"
             style={styles.headerSearchInput}
           />
@@ -145,9 +163,9 @@ export default function FindCoachScreen({ navigation }: any) {
           ]}
         >
           <View style={{ flexShrink: 1 }}>
-            <Text style={[Typography.labelCaps, { color: Colors.secondary, marginBottom: Spacing.xs }]}>ELITE NETWORK</Text>
+            <Text style={[Typography.labelCaps, { color: Colors.secondary, marginBottom: Spacing.xs }]}>COACH NETWORK</Text>
             <Text style={[Typography.displayHero, !isMd && { fontSize: 36, lineHeight: 42, letterSpacing: -1.4 }]}>
-              Discover High Performance.
+              Find Your Performance Coach.
             </Text>
             <Text
               style={[
@@ -156,7 +174,7 @@ export default function FindCoachScreen({ navigation }: any) {
                 isMd ? { maxWidth: 576 } : { fontSize: 16, lineHeight: 25 }
               ]}
             >
-              Access verified AI-enhanced coaches specializing in elite biometrics and professional performance optimization.
+              Connect with verified Indian coaches and biomechanics specialists to review your sessions and guide recovery.
             </Text>
           </View>
         </View>
@@ -181,7 +199,7 @@ export default function FindCoachScreen({ navigation }: any) {
               <TextInput
                 value={location}
                 onChangeText={setLocation}
-                placeholder="Search city..."
+                placeholder="City (e.g. Kolkata, Delhi)..."
                 placeholderTextColor={Colors.onSurfaceVariant}
                 style={styles.locationInput}
               />
@@ -192,15 +210,15 @@ export default function FindCoachScreen({ navigation }: any) {
             <OptionSelector options={EXP_OPTIONS} value={experience} onChange={setExperience} />
           </View>
           <View style={isMd ? { flex: 1, minWidth: 200 } : { width: '47%', flexGrow: 1 }}>
-            <Text style={styles.filterLabel}>PRICE RANGE</Text>
+            <Text style={styles.filterLabel}>BUDGET RANGE</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
-              <Text style={styles.priceSymbol}>$</Text>
+              <Text style={styles.priceSymbol}>₹</Text>
               <View style={styles.rangeTrack}>
-                <TouchableOpacity style={[styles.rangeFillTouch, { width: `${priceRange}%` }]} onPress={() => setPriceRange(p => Math.min(p + 10, 100))}>
+                <TouchableOpacity style={[styles.rangeFillTouch, { width: `${priceRange}%` }]} onPress={() => setPriceRange(p => (p >= 100 ? 25 : p + 25))}>
                   <View style={[styles.rangeThumb, { left: `${Math.max(priceRange - 4, 0)}%` }]} />
                 </TouchableOpacity>
               </View>
-              <Text style={styles.priceSymbol}>$$$</Text>
+              <Text style={styles.priceSymbol}>₹₹₹</Text>
             </View>
           </View>
           <TouchableOpacity style={styles.applyBtn} activeOpacity={0.85} onPress={applyFilters}>
@@ -317,9 +335,9 @@ export default function FindCoachScreen({ navigation }: any) {
 
         {/* Membership Packages */}
         <View style={{ marginTop: Spacing.xl }}>
-          <Text style={isMd ? Typography.headlineLg : Typography.headlineLgMobile}>Membership Packages</Text>
+          <Text style={isMd ? Typography.headlineLg : Typography.headlineLgMobile}>Membership Plans</Text>
           <Text style={[Typography.bodyMd, { color: Colors.onSurfaceVariant, marginTop: Spacing.xs }]}>
-            Scalable elite performance coaching for every level of professional development.
+            Transparent INR plans for individual athletes, academies, and coaching centers.
           </Text>
           <View style={{ marginTop: Spacing.lg }}>
             {grid(
@@ -328,8 +346,7 @@ export default function FindCoachScreen({ navigation }: any) {
                   key={p.label}
                   style={[
                     p.dark ? styles.packageDark : styles.packageLight,
-                    isMd && { padding: Spacing.lg },
-                    p.dark && isMd && { transform: [{ scale: 1.05 }] }
+                    isMd && { padding: Spacing.lg }
                   ]}
                 >
                 {p.dark && <View style={styles.packageGlow} />}
@@ -362,6 +379,7 @@ export default function FindCoachScreen({ navigation }: any) {
                 <TouchableOpacity
                   style={[styles.packageBtn, p.dark ? styles.packageBtnDarkSolid : styles.packageBtnOutline]}
                   activeOpacity={0.85}
+                  onPress={() => setModalTopic(p.label === 'ACADEMY / TEAM' ? 'Academy Demo' : 'Membership Plan')}
                 >
                   <Text style={[styles.packageBtnText, p.dark ? { color: '#ffffff' } : {}]}>{p.cta}</Text>
                 </TouchableOpacity>
@@ -376,46 +394,7 @@ export default function FindCoachScreen({ navigation }: any) {
         </View>
       </ScrollView>
       </View>
-    </View>
-  );
-}
-
-function SideNav({ navigation }: any) {
-  const items = [
-    { icon: 'dashboard' as const, label: 'Home', route: 'Home' },
-    { icon: 'analytics' as const, label: 'Analysis', route: null },
-    { icon: 'monitor-heart' as const, label: 'Injuries', route: null },
-    { icon: 'trending-up' as const, label: 'Progress', route: 'Progress' },
-    { icon: 'person-search' as const, label: 'Find Personal Coach', route: null, active: true },
-    { icon: 'admin-panel-settings' as const, label: 'Admin', route: null }
-  ];
-  return (
-    <View style={styles.sideNav}>
-      <View style={{ gap: Spacing.xs, flexGrow: 1 }}>
-        {items.map(item => (
-          <TouchableOpacity
-            key={item.label}
-            disabled={!item.route}
-            onPress={() => item.route && navigation.navigate(item.route)}
-            style={[styles.sideNavItem, item.active && styles.sideNavItemActive]}
-          >
-            <Icon name={item.icon} size={22} color={item.active ? Colors.onSecondaryContainer : Colors.onSurfaceVariant} />
-            <Text style={[Typography.bodyMd, item.active && { color: Colors.onSecondaryContainer, fontWeight: '600' }]}>
-              {item.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-      <View style={{ gap: Spacing.xs, paddingTop: Spacing.md, borderTopWidth: 1, borderTopColor: 'rgba(198,198,205,0.15)' }}>
-        <View style={styles.sideNavItem}>
-          <Icon name="settings" size={22} color={Colors.onSurfaceVariant} />
-          <Text style={Typography.bodyMd}>Settings</Text>
-        </View>
-        <View style={styles.sideNavItem}>
-          <Icon name="help" size={22} color={Colors.onSurfaceVariant} />
-          <Text style={Typography.bodyMd}>Help</Text>
-        </View>
-      </View>
+      <InfoModal topic={modalTopic} onClose={() => setModalTopic(null)} />
     </View>
   );
 }
@@ -464,9 +443,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.secondaryContainer
   },
   header: {
-    paddingTop: 44,
     paddingBottom: Spacing.sm,
-    paddingHorizontal: Spacing.marginMobile,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -474,6 +451,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(198,198,205,0.15)'
   },
+  headerPageTitle: { ...Typography.headlineMd, fontSize: 20, lineHeight: 26, color: Colors.primary },
   brand: { ...Typography.headlineMd, fontSize: 20, lineHeight: 26, letterSpacing: -0.8, color: Colors.primary },
   headerSearch: {
     flexDirection: 'row',
@@ -644,6 +622,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: Colors.primary,
     borderRadius: 12,
+    borderWidth: 2,
+    borderColor: Colors.secondary,
     padding: Spacing.lg > 48 ? 32 : 24,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 16 },

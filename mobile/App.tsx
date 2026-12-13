@@ -3,6 +3,7 @@ import { StyleSheet, View, Text } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import {
+  Geist_400Regular,
   Geist_500Medium,
   Geist_600SemiBold,
   Geist_700Bold,
@@ -19,6 +20,7 @@ import RootNavigator from './src/navigation/RootNavigator';
 
 export default function App() {
   const [fontsLoaded] = useFonts({
+    Geist_400Regular,
     Geist_500Medium,
     Geist_600SemiBold,
     Geist_700Bold,

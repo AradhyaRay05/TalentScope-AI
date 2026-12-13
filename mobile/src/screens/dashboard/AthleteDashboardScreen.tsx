@@ -15,10 +15,13 @@ import CircularScoreGauge from '../../components/CircularScoreGauge';
 import MetricTrendChart from '../../components/MetricTrendChart';
 import BiometricProgressBar from '../../components/BiometricProgressBar';
 import AIChatBotModal from '../../components/AIChatBotModal';
-import { getProfile, getAthleteDashboard } from '../../services/api';
+import { navigateToHome } from '../../components/BrandLogo';
+import InfoModal, { InfoModalTopic } from '../../components/InfoModal';
+import { getProfile, getAthleteDashboard, updateAthleteProfile } from '../../services/api';
 import { getQueuedAssessments } from '../../services/assessmentQueue';
 import { subscribeSyncEvents } from '../../services/syncEngine';
 import { useNetworkStatus } from '../../hooks/useConnectivity';
+import { ACTIVE_SPORTS, ActiveSport, hasConfiguredActiveSport } from '../../constants/sports';
 
 const MOVEMENT_IMG =
   'https://lh3.googleusercontent.com/aida-public/AB6AXuDrGzMiabVvpP93GB2fjxSCkmA4n5hVR5IdKMu4KEa5ZIQW-ZT6qb2uHiLYolSU2ybUE90OX6oD0VKF-2SFb6XZ-ZTDDM41wAQ0sTncz-Gc0A2b0mNAziLUj5EuK3lqIfKucK8snFbu1KJKNlfQY3HtozJLTUFyfSJAckHD6aG9DQdo_hOBGYQzAHeMuHcy-D86m8U_i4I6Oa5it-3RrRd2ZWrP7i0or7NzgVNNcNF7nhyzjuW51rStMIcuEAcAX39UwOVZVbUqNxg';
@@ -53,6 +56,9 @@ export default function AthleteDashboardScreen({ navigation }: any) {
   const networkStatus = useNetworkStatus();
   const offline = networkStatus === 'offline';
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [pickedSports, setPickedSports] = useState<ActiveSport[]>([]);
+  const [savingSports, setSavingSports] = useState(false);
+  const [sportsSavedDismissed, setSportsSavedDismissed] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -91,6 +97,42 @@ export default function AthleteDashboardScreen({ navigation }: any) {
       clearInterval(iv);
     };
   }, [refreshPendingSync]);
+
+  const needsSportSelection =
+    !loading &&
+    !error &&
+    Boolean(profile?._id) &&
+    !sportsSavedDismissed &&
+    !hasConfiguredActiveSport(profile?.preferredSports, profile?.primarySport);
+
+  const togglePickedSport = (s: ActiveSport) => {
+    setPickedSports(prev => (prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s]));
+  };
+
+  const handleSaveSportsOnboarding = async () => {
+    if (savingSports || pickedSports.length === 0) return;
+    setSavingSports(true);
+    try {
+      const res = await updateAthleteProfile({
+        preferredSports: pickedSports,
+        primarySport: pickedSports[0]
+      });
+      const updated = res?.user || res?.data;
+      if (updated) {
+        setProfile(updated);
+      } else {
+        setProfile((prev: any) => ({
+          ...prev,
+          preferredSports: pickedSports,
+          primarySport: pickedSports[0]
+        }));
+      }
+      setSportsSavedDismissed(true);
+    } catch {
+    } finally {
+      setSavingSports(false);
+    }
+  };
 
   const avatarUri: string | null = profile?.avatar || dashboard?.athlete?.avatar || null;
 
@@ -201,6 +243,56 @@ export default function AthleteDashboardScreen({ navigation }: any) {
                   </TouchableOpacity>
                 </View>
               )}
+              {needsSportSelection && (
+                <Card style={styles.sportSetupCard}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.xs }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
+                      <Icon name="sports" size={20} color={Colors.secondary} />
+                      <Text style={styles.cardLabel}>CHOOSE YOUR PREFERRED SPORTS</Text>
+                    </View>
+                    <TouchableOpacity onPress={() => setSportsSavedDismissed(true)}>
+                      <Text style={styles.seeAll}>Later</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={[Typography.bodyMd, { color: Colors.onSurfaceVariant, marginBottom: Spacing.md }]}>
+                    Select the active AI sports models you train in (you can update these anytime in Settings).
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.md }}>
+                    {ACTIVE_SPORTS.map(s => {
+                      const active = pickedSports.includes(s);
+                      return (
+                        <TouchableOpacity
+                          key={s}
+                          disabled={savingSports}
+                          onPress={() => togglePickedSport(s)}
+                          style={[styles.setupSportChip, active && styles.setupSportChipActive]}
+                        >
+                          <Icon
+                            name={active ? 'check-circle' : 'add-circle-outline'}
+                            size={16}
+                            color={active ? Colors.onPrimary : Colors.onSurfaceVariant}
+                          />
+                          <Text style={[styles.setupSportChipText, active && styles.setupSportChipTextActive]}>
+                            {s}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <TouchableOpacity
+                    disabled={savingSports || pickedSports.length === 0}
+                    onPress={handleSaveSportsOnboarding}
+                    style={[
+                      styles.setupSaveBtn,
+                      (savingSports || pickedSports.length === 0) && { opacity: 0.55 }
+                    ]}
+                  >
+                    <Text style={styles.setupSaveBtnText}>
+                      {savingSports ? 'SAVING SPORTS...' : 'SAVE PREFERRED SPORTS'}
+                    </Text>
+                  </TouchableOpacity>
+                </Card>
+              )}
           {/* Offline / sync status */}
           {(offline || pendingSyncCount > 0) && (
             <TouchableOpacity
@@ -237,10 +329,14 @@ export default function AthleteDashboardScreen({ navigation }: any) {
               </View>
               <Icon name="bolt" size={24} color="#ffffff" />
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.quickActionCard, Glass]} activeOpacity={0.85}>
+            <TouchableOpacity
+              style={[styles.quickActionCard, Glass]}
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('MainTabs', { screen: 'Assess' })}
+            >
               <View style={{ flex: 1 }}>
-                <Text style={styles.quickActionLabel}>AI ANALYTICS</Text>
-                <Text style={styles.quickActionTitleDark}>Upload Video</Text>
+                <Text style={styles.quickActionLabel}>POSE CAPTURE</Text>
+                <Text style={styles.quickActionTitleDark}>Record Session</Text>
               </View>
               <Icon name="videocam" size={24} color={Colors.secondary} />
             </TouchableOpacity>
@@ -459,7 +555,7 @@ export default function AthleteDashboardScreen({ navigation }: any) {
                 <Icon name="analytics" size={22} color={Colors.secondary} />
               </View>
               <Text style={[Typography.bodyMd, { color: Colors.onSurfaceVariant, marginTop: Spacing.sm }]}>
-                Proprietary vision AI tracking 24 key body nodes to assess stability and power transfer during vertical loads.
+                Computer vision pose tracking maps 28+ body landmarks to evaluate stability, alignment, and power transfer.
               </Text>
             </View>
           </Card>
@@ -487,7 +583,11 @@ export default function AthleteDashboardScreen({ navigation }: any) {
                 />
               ))}
             </View>
-            <TouchableOpacity style={styles.benchmarkBtn}>
+            <TouchableOpacity
+              style={styles.benchmarkBtn}
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('Progress')}
+            >
               <Text style={styles.benchmarkBtnText}>View Detailed Benchmarks</Text>
               <Icon name="north-east" size={18} color={Colors.onSurfaceVariant} />
             </TouchableOpacity>
@@ -511,16 +611,16 @@ function Card({ children, style }: { children: React.ReactNode; style?: any }) {
 
 const NAV_ITEMS = [
   { key: 'home', icon: 'dashboard', label: 'Home', tab: 'Home' },
+  { key: 'assess', icon: 'videocam', label: 'Start Assessment', tab: 'Assess' },
   { key: 'analysis', icon: 'analytics', label: 'Analysis', tab: 'Insights' },
-  { key: 'injuries', icon: 'monitor-heart', label: 'Injuries', stack: 'InjuryRisk' },
+  { key: 'injuries', icon: 'monitor-heart', label: 'Injury Risk', stack: 'InjuryRisk' },
   { key: 'progress', icon: 'trending-up', label: 'Progress', stack: 'Progress' },
-  { key: 'coach', icon: 'person-search', label: 'Find Personal Coach', tab: 'Explore' },
-  { key: 'admin', icon: 'admin-panel-settings', label: 'Admin' }
+  { key: 'coach', icon: 'person-search', label: 'Find Coach', tab: 'Explore' }
 ] as const;
 
 const NAV_FOOTER = [
   { key: 'settings', icon: 'settings', label: 'Settings', tab: 'Profile' },
-  { key: 'help', icon: 'help', label: 'Help' }
+  { key: 'help', icon: 'help', label: 'Help & Support', help: true }
 ] as const;
 
 export function DesktopSideNav({
@@ -532,6 +632,8 @@ export function DesktopSideNav({
   activeKey?: string;
   showBack?: boolean;
 }) {
+  const [helpTopic, setHelpTopic] = useState<InfoModalTopic | null>(null);
+
   const renderItem = (item: any, active: boolean, onPress?: () => void) => (
     <TouchableOpacity
       key={item.key}
@@ -547,21 +649,28 @@ export function DesktopSideNav({
   const handle = (item: any) => {
     if (item.tab) return () => navigation.navigate('MainTabs', { screen: item.tab });
     if (item.stack) return () => navigation.navigate(item.stack);
+    if (item.help) return () => setHelpTopic('Contact Support');
     return undefined;
   };
 
   return (
     <View style={styles.sideNav}>
       {!showBack && (
-        <View style={styles.sideNavBrand}>
+        <TouchableOpacity
+          style={styles.sideNavBrand}
+          activeOpacity={0.75}
+          onPress={() => void navigateToHome(navigation)}
+          accessibilityRole="button"
+          accessibilityLabel="TalentScope AI home"
+        >
           <View style={styles.brandLogo}>
             <Icon name="insights" size={22} color="#ffffff" />
           </View>
           <View>
             <Text style={styles.brandName}>TalentScope AI</Text>
-            <Text style={styles.brandTagline}>ELITE PERFORMANCE AI</Text>
+            <Text style={styles.brandTagline}>SPORTS BIOMECHANICS</Text>
           </View>
-        </View>
+        </TouchableOpacity>
       )}
       {showBack && (
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
@@ -575,6 +684,7 @@ export function DesktopSideNav({
       <View style={[{ gap: Spacing.xs }, showBack ? styles.sideNavFooterTop : styles.sideNavFooterBorder]}>
         {NAV_FOOTER.map(item => renderItem(item, item.key === activeKey, handle(item)))}
       </View>
+      <InfoModal topic={helpTopic} onClose={() => setHelpTopic(null)} />
     </View>
   );
 }
@@ -728,6 +838,46 @@ const styles = StyleSheet.create({
   },
   pendingSyncTitle: { fontFamily: 'Geist_600SemiBold', fontSize: 14, lineHeight: 19, fontWeight: '600', color: Colors.onSurface },
   pendingSyncBody: { ...Typography.bodyMd, fontSize: 12, color: Colors.onSurfaceVariant, marginTop: 2 },
+  sportSetupCard: {
+    borderColor: Colors.secondary,
+    borderWidth: 1,
+    backgroundColor: Colors.surfaceContainerLowest
+  },
+  setupSportChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: Colors.outlineVariant,
+    borderRadius: 999,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs + 2,
+    backgroundColor: Colors.surfaceContainerLow
+  },
+  setupSportChipActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary
+  },
+  setupSportChipText: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 13,
+    color: Colors.onSurfaceVariant
+  },
+  setupSportChipTextActive: {
+    color: Colors.onPrimary
+  },
+  setupSaveBtn: {
+    alignSelf: 'flex-start',
+    backgroundColor: Colors.primary,
+    borderRadius: 8,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.xs + 4
+  },
+  setupSaveBtnText: {
+    ...Typography.labelCaps,
+    fontSize: 11,
+    color: Colors.onPrimary
+  },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -739,7 +889,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs + 2,
     paddingHorizontal: Spacing.md
   },
-  errorBannerText: { flex: 1, fontSize: 13, color: Colors.error },
+  errorBannerText: { flex: 1, fontFamily: 'Inter_500Medium', fontSize: 13, color: Colors.error },
   retryBtn: {
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,

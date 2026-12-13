@@ -10,7 +10,9 @@ import {
 } from 'react-native';
 import { MaterialIcons as Icon } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, Glass } from '../../theme/colors';
-import { CONTAINER_MAX } from '../../theme/useResponsive';
+import { CONTAINER_MAX, useHeaderPaddingTop } from '../../theme/useResponsive';
+import BrandLogo from '../../components/BrandLogo';
+import InfoModal from '../../components/InfoModal';
 import CircularScoreGauge from '../../components/CircularScoreGauge';
 import BiometricProgressBar from '../../components/BiometricProgressBar';
 import PostureHeatmap, { HeatmapSpot, PostureFinding, buildHeatmapSpotsFromAssessment as buildHeatmapSpots, buildFindingsFromAssessment as buildFindings } from '../../components/PostureHeatmap';
@@ -91,8 +93,10 @@ const REC_ICONS: Record<string, any> = {
 export default function AnalysisResultsScreen({ navigation, route }: any) {
   const { width } = useWindowDimensions();
   const isMd = width >= 768;
+  const headerTop = useHeaderPaddingTop();
   const padH = isMd ? Spacing.marginDesktop : Spacing.marginMobile;
   const online = useIsOnline();
+  const [reportSummary, setReportSummary] = useState<{ title: string; body: string } | null>(null);
 
   const assessmentIdParam: string | undefined = route?.params?.assessmentId;
   const [assessment, setAssessment] = useState<any>(null);
@@ -213,8 +217,8 @@ export default function AnalysisResultsScreen({ navigation, route }: any) {
     const targeted = !!assessmentIdParam;
     return (
       <View style={styles.root}>
-        <View style={[styles.header, { paddingHorizontal: padH }]}>
-          <Text style={styles.brand}>TalentScope AI</Text>
+        <View style={[styles.header, { paddingTop: headerTop, paddingHorizontal: padH }]}>
+          <BrandLogo navigation={navigation} style={styles.brand} />
         </View>
         <View style={[styles.centered, { paddingHorizontal: padH }]}>
           <Icon name={targeted ? 'error-outline' : 'insights'} size={64} color={targeted ? Colors.error : Colors.onSurfaceVariant} />
@@ -242,6 +246,7 @@ export default function AnalysisResultsScreen({ navigation, route }: any) {
         </Text>
         <Text style={[Typography.bodyLg, { fontSize: 16, color: Colors.onSurfaceVariant }]}>
           Session ID: #{formatValue(assessment.assessmentCode)} • Created {formatDate(assessment.createdAt)}
+          {assessment.videoUrl ? ` • Clip: ${assessment.videoUrl}` : ''}
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: Spacing.sm }}>
           <View style={[styles.statusChip, { backgroundColor: statusColors.bg }]}>
@@ -263,13 +268,31 @@ export default function AnalysisResultsScreen({ navigation, route }: any) {
       </View>
       {!isProcessing && !isFailed ? (
         <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
-          <TouchableOpacity style={[styles.shareBtn, isMd && { flexGrow: 0 }]} activeOpacity={0.85}>
+          <TouchableOpacity
+            style={[styles.shareBtn, isMd && { flexGrow: 0 }]}
+            activeOpacity={0.85}
+            onPress={() =>
+              setReportSummary({
+                title: 'Share Assessment Summary',
+                body: `Session #${formatValue(assessment.assessmentCode)} (${formatValue(assessment.sport)} • ${formatValue(assessment.testType).replace(/_/g, ' ')}) scored ${overallScore ?? '--'}/100 with ${formatValue(assessment?.injuryRiskClassification?.riskStatus)} injury risk. You can assign a coach from the Explore tab to review this session directly.`
+              })
+            }
+          >
             <Icon name="share" size={18} color={Colors.onSurface} />
             <Text style={styles.shareText}>Share Results</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.downloadBtn, isMd && { flexGrow: 0 }]} activeOpacity={0.85}>
+          <TouchableOpacity
+            style={[styles.downloadBtn, isMd && { flexGrow: 0 }]}
+            activeOpacity={0.85}
+            onPress={() =>
+              setReportSummary({
+                title: 'Assessment Report Summary',
+                body: `Session #${formatValue(assessment.assessmentCode)} — Overall Score: ${overallScore ?? '--'}/100 (${formatValue(assessment.percentileRank)}). Risk: ${formatValue(assessment?.injuryRiskClassification?.riskStatus)} (${assessment?.injuryRiskClassification?.riskPercentage ?? '--'}%). Status: ${String(status || '').toUpperCase()}.`
+              })
+            }
+          >
             <Icon name="download" size={18} color="#ffffff" />
-            <Text style={styles.downloadText}>Download Report</Text>
+            <Text style={styles.downloadText}>Summary Report</Text>
           </TouchableOpacity>
         </View>
       ) : null}
@@ -279,8 +302,8 @@ export default function AnalysisResultsScreen({ navigation, route }: any) {
   if (isProcessing) {
     return (
       <View style={styles.root}>
-        <View style={[styles.header, { paddingHorizontal: padH }]}>
-          <Text style={styles.brand}>TalentScope AI</Text>
+        <View style={[styles.header, { paddingTop: headerTop, paddingHorizontal: padH }]}>
+          <BrandLogo navigation={navigation} style={styles.brand} />
         </View>
         <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
           <View style={[styles.pageHeader, { paddingHorizontal: padH }, isMd && { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }]}>
@@ -331,8 +354,8 @@ export default function AnalysisResultsScreen({ navigation, route }: any) {
     const errDetails = assessment.errorDetails || {};
     return (
       <View style={styles.root}>
-        <View style={[styles.header, { paddingHorizontal: padH }]}>
-          <Text style={styles.brand}>TalentScope AI</Text>
+        <View style={[styles.header, { paddingTop: headerTop, paddingHorizontal: padH }]}>
+          <BrandLogo navigation={navigation} style={styles.brand} />
         </View>
         <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
           <View style={[styles.pageHeader, { paddingHorizontal: padH }, isMd && { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }]}>
@@ -531,8 +554,8 @@ export default function AnalysisResultsScreen({ navigation, route }: any) {
 
   return (
     <View style={styles.root}>
-      <View style={[styles.header, { paddingHorizontal: padH }]}>
-        <Text style={styles.brand}>TalentScope AI</Text>
+      <View style={[styles.header, { paddingTop: headerTop, paddingHorizontal: padH }]}>
+        <BrandLogo navigation={navigation} style={styles.brand} />
       </View>
 
       <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
@@ -576,6 +599,12 @@ export default function AnalysisResultsScreen({ navigation, route }: any) {
           )}
         </View>
       </ScrollView>
+      <InfoModal
+        topic={reportSummary ? 'Membership Plan' : null}
+        customTitle={reportSummary?.title}
+        customBody={reportSummary?.body}
+        onClose={() => setReportSummary(null)}
+      />
     </View>
   );
 }
@@ -611,9 +640,7 @@ const styles = StyleSheet.create({
   },
   statusText: { ...Typography.labelCaps, fontSize: 10, letterSpacing: 1.2 },
   header: {
-    paddingTop: 44,
     paddingBottom: Spacing.sm,
-    paddingHorizontal: Spacing.marginMobile,
     backgroundColor: 'rgba(247,249,251,0.94)',
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(198,198,205,0.15)'
@@ -637,7 +664,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.base
   },
-  shareText: { fontFamily: 'Inter_400Regular', fontSize: 15, color: Colors.onSurface },
+  shareText: { fontFamily: 'Inter_600SemiBold', fontSize: 15, fontWeight: '600', color: Colors.onSurface },
   downloadBtn: {
     flexGrow: 1,
     flexDirection: 'row',
@@ -649,7 +676,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.base
   },
-  downloadText: { fontFamily: 'Inter_400Regular', fontSize: 15, color: '#ffffff' },
+  downloadText: { fontFamily: 'Inter_600SemiBold', fontSize: 15, fontWeight: '600', color: '#ffffff' },
   card: {
     backgroundColor: Glass.backgroundColor,
     borderWidth: 1,
@@ -718,5 +745,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center'
   },
   recTitle: { fontFamily: 'Inter_600SemiBold', fontSize: 15, fontWeight: '600', color: '#ffffff' },
-  recBody: { fontSize: 13, lineHeight: 19, color: Colors.onPrimaryContainer, marginTop: 4 }
+  recBody: { fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 19, color: Colors.onPrimaryContainer, marginTop: 4 }
 });

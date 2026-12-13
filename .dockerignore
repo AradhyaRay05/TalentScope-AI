@@ -1,0 +1,46 @@
+# Keep Cloud Run Docker context limited strictly to ai-service/ and required models/ files
+.git/
+.vscode/
+backend/
+mobile/
+*.jpg
+*.jpeg
+*.png
+*.md
+LICENSE
+requirements.txt
+
+# Python caches, local virtualenvs & test artifacts
+__pycache__/
+*/__pycache__/
+*/*/__pycache__/
+*/*/*/__pycache__/
+.pytest_cache/
+*/.pytest_cache/
+.venv/
+venv/
+*.pyc
+ai-service/tests/
+ai-service/pyrightconfig.json
+
+# Unused backups, annotated output renders & extra Sprint dataset videos inside models/
+models/Pushup Track Before Cleanup/
+models/Pushup Track/TalentScope-AI-pushup_track/outputs/
+models/Pushup Track/TalentScope-AI-pushup_track/tests/
+models/Sprint 100m/TalentScope-AI-sprint-100m-model/outputs/
+models/Sprint 100m/TalentScope-AI-sprint-100m-model/tests/
+models/Sprint 100m/TalentScope-AI-sprint-100m-model/src/
+models/Running-800m/TalentScope-AI-running-800m/outputs/
+models/Running-800m/TalentScope-AI-running-800m/tests/
+models/Shotput/TalentScope-AI-shotput/outputs/
+models/Shotput/TalentScope-AI-shotput/tests/
+models/Sprint 100m/TalentScope-AI-sprint-100m-model/data/sprint_100m_features.csv
+models/Sprint 100m/TalentScope-AI-sprint-100m-model/data/sprint_100m/elite_good/vid3_02.mp4
+models/Sprint 100m/TalentScope-AI-sprint-100m-model/data/sprint_100m/elite_good/vid4_03.mp4
+models/Sprint 100m/TalentScope-AI-sprint-100m-model/data/sprint_100m/elite_good/vid5_05.mp4
+models/Sprint 100m/TalentScope-AI-sprint-100m-model/data/sprint_100m/elite_good/vid8_08.mp4
+models/Sprint 100m/TalentScope-AI-sprint-100m-model/data/sprint_100m/amateur_flawed/vid7.mp4
+models/Sprint 100m/TalentScope-AI-sprint-100m-model/data/sprint_100m/amateur_flawed/vid9.mp4
+models/Sprint 100m/TalentScope-AI-sprint-100m-model/data/sprint_100m/amateur_flawed/vid10.mp4
+models/Sprint 100m/TalentScope-AI-sprint-100m-model/data/sprint_100m/amateur_flawed/vid11.mp4
+models/Sprint 100m/TalentScope-AI-sprint-100m-model/data/sprint_100m/amateur_flawed/vid12.mp4

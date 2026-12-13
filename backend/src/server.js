@@ -5,9 +5,13 @@ const dotenv = require('dotenv');
 const { Server } = require('socket.io');
 const { connectDB, disconnectDB } = require('./config/db');
 const { connectRedis, disconnectRedis } = require('./config/redis');
+const { initAiServiceManager, stopAiService } = require('./services/aiServiceManager');
 
 // Load environment variables
 dotenv.config();
+
+// Auto-start local Python FastAPI AI service (if not already running)
+initAiServiceManager().catch(() => {});
 
 // Connect to MongoDB (Primary Source of Truth)
 connectDB();
@@ -33,8 +37,18 @@ const connectIdempotencyIndex = async () => {
       }
     );
     console.log('[Index] idempotency unique index ensured on assessments');
+
+    // Ensure users.phone unique index is sparse so Google users without a phone number don't collide
+    const userCollection = mongoose.connection.collection('users');
+    const userIndexes = await userCollection.indexes().catch(() => []);
+    const phoneIdx = userIndexes.find((idx) => idx.name === 'phone_1');
+    if (phoneIdx && !phoneIdx.sparse) {
+      await userCollection.dropIndex('phone_1');
+    }
+    await userCollection.createIndex({ phone: 1 }, { unique: true, sparse: true, name: 'phone_1' });
+    console.log('[Index] sparse unique phone index ensured on users');
   } catch (e) {
-    console.warn('[Index] could not ensure idempotency index:', e.message);
+    console.warn('[Index] could not ensure indexes:', e.message);
   }
 };
 connectIdempotencyIndex();
@@ -47,7 +61,22 @@ const io = new Server(server, {
 
 // Middlewares
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '150mb' }));
+app.use(express.urlencoded({ extended: true, limit: '150mb' }));
+
+const { getAiServiceHealth } = require('./services/aiServiceClient');
+
+app.get('/api/health', async (req, res) => {
+  const ai = await getAiServiceHealth();
+  res.status(200).json({
+    success: true,
+    backend: 'online',
+    aiService: {
+      reachable: Boolean(ai.reachable),
+      status: ai.status || 'offline',
+    },
+  });
+});
 
 // Routes
 const authRoutes = require('./routes/authRoutes');
@@ -68,6 +97,7 @@ require('./sockets/liveAssessmentSocket')(io);
 // Graceful Shutdown
 const handleShutdown = async (signal) => {
   console.log(`\n[Server]: Received ${signal}. Commencing graceful shutdown...`);
+  stopAiService();
   server.close(async () => {
     await disconnectRedis();
     await disconnectDB();

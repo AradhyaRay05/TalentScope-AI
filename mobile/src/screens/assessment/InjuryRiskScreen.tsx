@@ -10,7 +10,9 @@ import {
 } from 'react-native';
 import { MaterialIcons as Icon } from '@expo/vector-icons';
 import { Colors, Typography, Spacing } from '../../theme/colors';
-import { CONTAINER_MAX } from '../../theme/useResponsive';
+import { CONTAINER_MAX, useHeaderPaddingTop } from '../../theme/useResponsive';
+import BrandLogo from '../../components/BrandLogo';
+import InfoModal from '../../components/InfoModal';
 import CircularScoreGauge from '../../components/CircularScoreGauge';
 import { BodyHeatmap, HeatmapLegend, buildHeatmapSpotsFromAssessment } from '../../components/PostureHeatmap';
 import type { SeverityBand } from '../../services/riskVisualization';
@@ -50,7 +52,9 @@ export default function InjuryRiskScreen({ navigation }: any) {
   const { width } = useWindowDimensions();
   const isMd = width >= 768;
   const isLg = width >= 1024;
+  const headerTop = useHeaderPaddingTop();
   const padH = isMd ? Spacing.marginDesktop : Spacing.marginMobile;
+  const [exportModalOpen, setExportModalOpen] = useState(false);
   const container = { alignSelf: 'center' as const, width: '100%' as const, maxWidth: CONTAINER_MAX };
 
   const [loading, setLoading] = useState(true);
@@ -387,13 +391,13 @@ export default function InjuryRiskScreen({ navigation }: any) {
         <Icon name="medical-services" size={130} color="rgba(255,255,255,0.1)" />
       </View>
       <Text style={[Typography.labelCaps, { color: Colors.secondaryContainer, marginBottom: Spacing.xs }]}>
-        TALENTSCOPE AI ELITE
+        TALENTSCOPE COACHING
       </Text>
       <Text style={[Typography.headlineMd, { fontSize: 20, lineHeight: 26, marginBottom: Spacing.base }]}>
-        Customized Protocols
+        Guided Recovery Plans
       </Text>
       <Text style={styles.eliteBody}>
-        Unlock medical-grade corrective programs tailored to your specific biomechanical profile.
+        Connect with a verified coach for structured corrective exercise plans tailored to your movement profile.
       </Text>
       <TouchableOpacity
         style={styles.viewExercisesBtn}
@@ -407,8 +411,8 @@ export default function InjuryRiskScreen({ navigation }: any) {
 
   return (
     <View style={styles.root}>
-      <View style={[styles.header, { paddingHorizontal: padH }]}>
-        <Text style={styles.brand}>TalentScope AI</Text>
+      <View style={[styles.header, { paddingTop: headerTop, paddingHorizontal: padH }]}>
+        <BrandLogo navigation={navigation} style={styles.brand} />
       </View>
 
       {loading ? (
@@ -431,9 +435,13 @@ export default function InjuryRiskScreen({ navigation }: any) {
                     </Text>
                   </View>
                   <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
-                    <TouchableOpacity style={[styles.exportBtn, { flex: 0, paddingHorizontal: Spacing.md }]} activeOpacity={0.85}>
+                    <TouchableOpacity
+                      style={[styles.exportBtn, { flex: 0, paddingHorizontal: Spacing.md }]}
+                      activeOpacity={0.85}
+                      onPress={() => setExportModalOpen(true)}
+                    >
                       <Icon name="download" size={18} color={Colors.onSurface} />
-                      <Text style={styles.exportText}>Export Report</Text>
+                      <Text style={styles.exportText}>Summary Report</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.consultBtn, { flex: 0, paddingHorizontal: Spacing.md }]}
@@ -455,9 +463,13 @@ export default function InjuryRiskScreen({ navigation }: any) {
                     AI-driven biometric screening of musculoskeletal vulnerabilities and load-bearing fatigue markers.
                   </Text>
                   <View style={{ flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md }}>
-                    <TouchableOpacity style={styles.exportBtn} activeOpacity={0.85}>
+                    <TouchableOpacity
+                      style={styles.exportBtn}
+                      activeOpacity={0.85}
+                      onPress={() => setExportModalOpen(true)}
+                    >
                       <Icon name="download" size={18} color={Colors.onSurface} />
-                      <Text style={styles.exportText}>Export Report</Text>
+                      <Text style={styles.exportText}>Summary Report</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.consultBtn}
@@ -556,6 +568,12 @@ export default function InjuryRiskScreen({ navigation }: any) {
           </View>
         </ScrollView>
       )}
+      <InfoModal
+        topic={exportModalOpen ? 'Security & Data' : null}
+        customTitle="Injury Risk Summary"
+        customBody={`Current Risk Level: ${riskLevel ?? '--'} (${riskPct != null ? `${riskPct}%` : '--'}). Factors analyzed: ${factors.length}. Recommended drills: ${exercises.length}. Share this profile with a coach from Find Coach for guided recovery.`}
+        onClose={() => setExportModalOpen(false)}
+      />
     </View>
   );
 }
@@ -564,9 +582,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: {
-    paddingTop: 44,
     paddingBottom: Spacing.sm,
-    paddingHorizontal: Spacing.marginMobile,
     backgroundColor: 'rgba(247,249,251,0.94)',
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(198,198,205,0.15)'
@@ -649,7 +665,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: Spacing.base
   },
-  errorText: { flex: 1, fontSize: 13, lineHeight: 18, color: Colors.error },
+  errorText: { flex: 1, fontFamily: 'Inter_500Medium', fontSize: 13, lineHeight: 18, color: Colors.error },
   sessionChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -794,7 +810,7 @@ const styles = StyleSheet.create({
     elevation: 8
   },
   eliteWatermark: { position: 'absolute', right: -32, bottom: -32, transform: [{ rotate: '12deg' }] },
-  eliteBody: { fontSize: 13, lineHeight: 19, color: 'rgba(255,255,255,0.7)', maxWidth: 240 },
+  eliteBody: { fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 19, color: 'rgba(255,255,255,0.7)', maxWidth: 240 },
   viewExercisesBtn: {
     alignSelf: 'flex-start',
     backgroundColor: Colors.secondaryContainer,
@@ -830,6 +846,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(87,223,254,0.2)'
   },
   exerciseName: { fontFamily: 'Inter_700Bold', fontSize: 14, fontWeight: '700', color: Colors.primary, flexShrink: 1 },
-  exerciseDetail: { fontSize: 12, color: Colors.onSurfaceVariant, marginTop: 2 },
-  emptyBody: { fontSize: 12, lineHeight: 17, color: Colors.onSurfaceVariant, textAlign: 'center' }
+  exerciseDetail: { fontFamily: 'Inter_400Regular', fontSize: 12, color: Colors.onSurfaceVariant, marginTop: 2 },
+  emptyBody: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 17, color: Colors.onSurfaceVariant, textAlign: 'center' }
 });

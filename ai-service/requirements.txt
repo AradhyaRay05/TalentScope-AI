@@ -1,0 +1,20 @@
+# TalentScope AI Microservice Runtime Dependencies
+
+# Computer Vision & Pose Estimation
+mediapipe>=0.10.14
+opencv-python>=4.10.0
+numpy>=1.26.0
+
+# Tabular Data & Excel Rules
+pandas>=2.2.0
+openpyxl>=3.1.0
+
+# Classical ML Inference
+scikit-learn>=1.5.0
+joblib>=1.4.0
+
+# FastAPI Web Server
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.9.0
+python-multipart>=0.0.12

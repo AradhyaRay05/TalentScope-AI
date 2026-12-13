@@ -17,7 +17,8 @@
     "test:dashboard:progress": "node src/config/testDashboardProgress.js",
     "test:db:full": "node src/config/testPhase9DatabaseFull.js",
     "test:redis": "node src/config/testRedisSetup.js",
-    "test:caching": "node src/config/testRedisCaching.js"
+    "test:caching": "node src/config/testRedisCaching.js",
+    "test:ai": "node src/config/testAiServiceIntegration.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
