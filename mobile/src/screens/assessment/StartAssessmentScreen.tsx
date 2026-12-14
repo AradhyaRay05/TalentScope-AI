@@ -802,7 +802,7 @@ export default function StartAssessmentScreen({ navigation }: any) {
   const hasLoadedVideo = Boolean(selectedVideo || selectedSampleVariant);
 
   const cameraCard = (
-    <View style={[styles.cameraCard, isMd && { aspectRatio: 16 / 9 }]}>
+    <View style={[styles.cameraCard, isMd && { aspectRatio: 16 / 9 }, isLg && { aspectRatio: undefined, height: 325 }]}>
       {cameraActive && Platform.OS === 'web' ? (
         React.createElement('video', {
           ref: videoElRef,
@@ -1045,7 +1045,7 @@ export default function StartAssessmentScreen({ navigation }: any) {
       ? liveTelemetry
         ? `${liveTelemetry.lightingStatus} (${liveTelemetry.lightingLux} lx)`
         : 'Measuring...'
-      : 'Waiting for video';
+      : 'Waiting for clip';
     const lightWarn = liveTelemetry?.lightingStatus === 'Low Light';
 
     const distVal = liveTelemetry?.distanceMeters;
@@ -1055,7 +1055,7 @@ export default function StartAssessmentScreen({ navigation }: any) {
         : liveTelemetry?.poseDetected === false
           ? 'Searching pose...'
           : 'Measuring...'
-      : 'Open Camera / Video';
+      : 'Open Camera / File';
     const distGood = distVal != null && liveTelemetry?.distanceStatus === 'Good';
     const distBad = distVal != null && liveTelemetry?.distanceStatus !== 'Good';
 
@@ -1120,9 +1120,34 @@ export default function StartAssessmentScreen({ navigation }: any) {
     </View>
   );
 
+  const stepsList = (
+    <View style={{ gap: isLg ? Spacing.sm : Spacing.md }}>
+      {STEPS.map((step, i) => (
+        <View key={step.title} style={{ flexDirection: 'row', gap: Spacing.sm, alignItems: 'flex-start' }}>
+          <View style={[styles.stepNumberCircle, isLg && { width: 24, height: 24, borderRadius: 12 }]}>
+            <Text style={[styles.stepNumberText, isLg && { fontSize: 11 }]}>{i + 1}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.stepTitle, isLg && { fontSize: 14, lineHeight: 18, marginBottom: 2 }]}>
+              {step.title}
+            </Text>
+            <Text style={[styles.stepBody, isLg && { fontSize: 12, lineHeight: 16 }]}>{step.text}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+
+  const stepsCard = (
+    <View style={[styles.infoCard, { flex: 1, justifyContent: 'center' }]}>
+      <Text style={[styles.cardCapsLabel, { marginBottom: Spacing.sm }]}>ASSESSMENT GUIDE</Text>
+      {stepsList}
+    </View>
+  );
+
   const assessmentCard = (
     <View style={styles.infoCard}>
-      <Text style={styles.currentLabel}>CURRENT ASSESSMENT</Text>
+      <Text style={[styles.currentLabel, isLg && { marginBottom: Spacing.sm }]}>CURRENT ASSESSMENT</Text>
 
       <Text style={[Typography.labelCaps, { fontSize: 10, color: Colors.onSurfaceVariant, marginBottom: Spacing.sm }]}>
         TEST TYPE (AI MODEL)
@@ -1167,10 +1192,10 @@ export default function StartAssessmentScreen({ navigation }: any) {
         })}
       </View>
 
-      <Text style={[isMd ? Typography.headlineLg : Typography.headlineLgMobile, { marginTop: Spacing.lg }]}>
+      <Text style={[isMd ? Typography.headlineLg : Typography.headlineLgMobile, isLg && { fontSize: 22, lineHeight: 28 }, { marginTop: isLg ? Spacing.md : Spacing.lg }]}>
         {selectedTest.label}
       </Text>
-      <Text style={[Typography.bodyMd, { color: Colors.onSurfaceVariant, marginTop: Spacing.sm, lineHeight: 26 }]}>
+      <Text style={[Typography.bodyMd, { color: Colors.onSurfaceVariant, marginTop: isLg ? 4 : Spacing.sm, lineHeight: isLg ? 20 : 26 }]}>
         {selectedTest.blurb} Your session is stored with a unique code and tracked end-to-end.
       </Text>
 
@@ -1339,19 +1364,11 @@ export default function StartAssessmentScreen({ navigation }: any) {
           </Text>
         </TouchableOpacity>
       </View>
-      <View style={{ marginTop: Spacing.lg, gap: Spacing.md }}>
-        {STEPS.map((step, i) => (
-          <View key={step.title} style={{ flexDirection: 'row', gap: Spacing.md }}>
-            <View style={styles.stepNumberCircle}>
-              <Text style={styles.stepNumberText}>{i + 1}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.stepTitle}>{step.title}</Text>
-              <Text style={styles.stepBody}>{step.text}</Text>
-            </View>
-          </View>
-        ))}
-      </View>
+      {!isLg ? (
+        <View style={{ marginTop: Spacing.lg }}>
+          {stepsList}
+        </View>
+      ) : null}
     </View>
   );
 
@@ -1392,7 +1409,7 @@ export default function StartAssessmentScreen({ navigation }: any) {
   })();
 
   const biometricsCard = (
-    <View style={styles.biometricsCard}>
+    <View style={[styles.biometricsCard, isLg && { flex: 1, justifyContent: 'space-between' }]}>
       <View style={styles.biometricWatermark}>
         <Icon name="analytics" size={96} color="rgba(255,255,255,0.2)" />
       </View>
@@ -1581,14 +1598,19 @@ export default function StartAssessmentScreen({ navigation }: any) {
         ) : null}
         {isLg ? (
           <View style={{ flexDirection: 'row', gap: Spacing.gutter, alignItems: 'flex-start' }}>
-            <View style={{ flex: 2, gap: Spacing.md }}>
+            <View style={{ flex: 1.85, gap: Spacing.md }}>
               {offlineSaved ? offlineSavedCard : cameraCard}
               {validationGrid}
+              <View style={{ flexDirection: 'row', gap: Spacing.md, alignItems: 'stretch' }}>
+                <View style={{ flex: 1 }}>{biometricsCard}</View>
+                <View style={{ flex: 1, gap: Spacing.md }}>
+                  {reliabilityCard}
+                  {stepsCard}
+                </View>
+              </View>
             </View>
-            <View style={{ flex: 1, gap: Spacing.gutter }}>
+            <View style={{ flex: 1.15 }}>
               {assessmentCard}
-              {biometricsCard}
-              {reliabilityCard}
             </View>
           </View>
         ) : (
@@ -1824,22 +1846,23 @@ const styles = StyleSheet.create({
     minWidth: '46%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md,
+    gap: Spacing.sm + 2,
     backgroundColor: Colors.surfaceContainerLowest,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(198,198,205,0.2)',
-    padding: Spacing.md
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm + 2
   },
   validationIconBox: {
-    width: 48,
-    height: 48,
+    width: 42,
+    height: 42,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center'
   },
   validationLabel: { ...Typography.labelCaps, fontSize: 10, color: Colors.onSurfaceVariant },
-  validationValue: { ...Typography.headlineMd, fontSize: 16, lineHeight: 22, color: Colors.primary, marginTop: 2 },
+  validationValue: { ...Typography.headlineMd, fontSize: 14, lineHeight: 19, color: Colors.primary, marginTop: 2 },
   infoCard: {
     backgroundColor: Colors.surfaceContainerLowest,
     borderRadius: 12,
@@ -1950,7 +1973,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden'
   },
   biometricWatermark: { position: 'absolute', top: 0, right: 0, padding: Spacing.md, opacity: 0.5 },
-  biometricsLabel: { ...Typography.labelCaps, letterSpacing: 3.2, color: Colors.onPrimaryContainer, marginBottom: Spacing.md },
+  biometricsLabel: { ...Typography.labelCaps, letterSpacing: 3.2, color: Colors.onPrimaryContainer, marginBottom: Spacing.sm },
   metricsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1961,12 +1984,12 @@ const styles = StyleSheet.create({
   historicalDivider: {
     borderTopWidth: 1,
     borderTopColor: 'rgba(255,255,255,0.1)',
-    marginTop: Spacing.lg,
-    paddingTop: Spacing.md
+    marginTop: Spacing.md,
+    paddingTop: Spacing.sm
   },
   historicalBtn: {
     width: '100%',
-    paddingVertical: Spacing.base,
+    paddingVertical: Spacing.sm + 2,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.2)',
