@@ -316,9 +316,17 @@ export function BodyHeatmap({
         setBox(prev => (prev && prev.w === width && prev.h === h ? prev : { w: width, h: h }));
       }}
     >
+      <Image
+        source={{ uri: imageUrl }}
+        style={[StyleSheet.absoluteFill, styles.backdropBlur]}
+        resizeMode="cover"
+        blurRadius={24}
+      />
       <Image source={{ uri: imageUrl }} style={styles.bodyImage} resizeMode="contain" />
       <Svg
         viewBox="0 0 100 200"
+        width="100%"
+        height="100%"
         style={[StyleSheet.absoluteFill, styles.skeleton]}
         preserveAspectRatio="xMidYMid meet"
       >
@@ -330,18 +338,20 @@ export function BodyHeatmap({
             </RadialGradient>
           ))}
         </Defs>
-        {BONES.map(([x1, y1, x2, y2, style], i) => (
-          <Line
-            key={`bone-${i}`}
-            x1={x1}
-            y1={y1}
-            x2={x2}
-            y2={y2}
-            stroke={style === 'dash' ? '#ba1a1a' : '#57dffe'}
-            strokeWidth={0.5}
-            strokeDasharray={style === 'dash' ? '2' : undefined}
-          />
-        ))}
+        {hasJointData
+          ? BONES.map(([x1, y1, x2, y2, style], i) => (
+              <Line
+                key={`bone-${i}`}
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                stroke={style === 'dash' ? '#ba1a1a' : '#57dffe'}
+                strokeWidth={0.5}
+                strokeDasharray={style === 'dash' ? '2' : undefined}
+              />
+            ))
+          : null}
         {hasJointData
           ? safeSpots.map((spot, i) => {
               const dimmed = internalBand !== null && spot.severity !== internalBand;
@@ -594,8 +604,13 @@ const styles = StyleSheet.create({
   diagram: {
     position: 'relative',
     width: '100%',
+    backgroundColor: '#161f26',
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center'
+  },
+  backdropBlur: {
+    opacity: 0.35
   },
   hitTarget: {
     position: 'absolute',
@@ -604,7 +619,7 @@ const styles = StyleSheet.create({
   bodyImage: {
     height: '100%',
     width: '100%',
-    opacity: 0.75
+    opacity: 0.92
   },
   skeleton: {
     opacity: 0.85
@@ -639,20 +654,21 @@ const styles = StyleSheet.create({
   },
   noDataOverlay: {
     position: 'absolute',
-    bottom: Spacing.sm,
+    bottom: Spacing.md,
     alignSelf: 'center',
-    backgroundColor: 'rgba(255,255,255,0.85)',
+    zIndex: 15,
+    backgroundColor: 'rgba(255,255,255,0.96)',
     borderWidth: 1,
-    borderColor: 'rgba(198,198,205,0.35)',
-    borderRadius: 6,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 3
+    borderColor: 'rgba(198,198,205,0.45)',
+    borderRadius: 999,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6
   },
   noDataText: {
     ...Typography.labelCaps,
-    fontSize: 8,
-    letterSpacing: 1.2,
-    color: Colors.outline
+    fontSize: 10,
+    letterSpacing: 1.1,
+    color: Colors.primary
   },
   callout: {
     position: 'absolute',

@@ -191,7 +191,7 @@ export default function InjuryRiskScreen({ navigation }: any) {
       <View style={styles.exerciseIconBox}>
         <Icon name="fitness-center" size={26} color={Colors.secondary} />
       </View>
-      <View>
+      <View style={{ flex: 1 }}>
         <Text style={styles.exerciseName}>{ex.name}</Text>
         <Text style={styles.exerciseDetail}>{ex.detail}</Text>
       </View>
@@ -264,7 +264,7 @@ export default function InjuryRiskScreen({ navigation }: any) {
           onSelectBand={setActiveBand}
         />
       </View>
-      <View style={styles.metricChipsRow}>
+      <View style={[styles.metricChipsRow, heatmapSpots.length === 0 && { bottom: 58 }]}>
         <View style={styles.metricChip}>
           <Text style={styles.metricChipLabel}>KNEE ANGLE</Text>
           <Text style={styles.metricChipValue}>
@@ -434,22 +434,22 @@ export default function InjuryRiskScreen({ navigation }: any) {
                       AI-driven biometric screening of musculoskeletal vulnerabilities and load-bearing fatigue markers.
                     </Text>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexShrink: 0 }}>
                     <TouchableOpacity
-                      style={[styles.exportBtn, { flex: 0, paddingHorizontal: Spacing.md }]}
+                      style={[styles.exportBtn, { paddingHorizontal: Spacing.md }]}
                       activeOpacity={0.85}
                       onPress={() => setExportModalOpen(true)}
                     >
                       <Icon name="download" size={18} color={Colors.onSurface} />
-                      <Text style={styles.exportText}>Summary Report</Text>
+                      <Text style={styles.exportText} numberOfLines={1}>Summary Report</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={[styles.consultBtn, { flex: 0, paddingHorizontal: Spacing.md }]}
+                      style={[styles.consultBtn, { paddingHorizontal: Spacing.md }]}
                       activeOpacity={0.85}
                       onPress={() => navigation.navigate('MainTabs', { screen: 'Explore' })}
                     >
                       <Icon name="support-agent" size={18} color={Colors.onSecondaryContainer} />
-                      <Text style={styles.consultText}>Coach Consultation</Text>
+                      <Text style={styles.consultText} numberOfLines={1}>Coach Consultation</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -464,20 +464,20 @@ export default function InjuryRiskScreen({ navigation }: any) {
                   </Text>
                   <View style={{ flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md }}>
                     <TouchableOpacity
-                      style={styles.exportBtn}
+                      style={[styles.exportBtn, { flex: 1 }]}
                       activeOpacity={0.85}
                       onPress={() => setExportModalOpen(true)}
                     >
                       <Icon name="download" size={18} color={Colors.onSurface} />
-                      <Text style={styles.exportText}>Summary Report</Text>
+                      <Text style={styles.exportText} numberOfLines={1}>Summary Report</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={styles.consultBtn}
+                      style={[styles.consultBtn, { flex: 1 }]}
                       activeOpacity={0.85}
                       onPress={() => navigation.navigate('MainTabs', { screen: 'Explore' })}
                     >
                       <Icon name="support-agent" size={18} color={Colors.onSecondaryContainer} />
-                      <Text style={styles.consultText}>Coach Consultation</Text>
+                      <Text style={styles.consultText} numberOfLines={1}>Coach Consultation</Text>
                     </TouchableOpacity>
                   </View>
                 </>
@@ -505,7 +505,7 @@ export default function InjuryRiskScreen({ navigation }: any) {
                       {factors.length ? (
                         grid(factors.map(renderFactor), 2, Spacing.gutter)
                       ) : (
-                        <View style={[styles.card, { justifyContent: 'center' }]}>
+                        <View style={[styles.card, { flex: 1, justifyContent: 'center' }]}>
                           <Text style={styles.emptyBody}>No injury risk breakdown available yet.</Text>
                         </View>
                       )}
@@ -590,7 +590,6 @@ const styles = StyleSheet.create({
   brand: { ...Typography.headlineMd, letterSpacing: -0.8, color: Colors.primary },
   pageHeader: { paddingHorizontal: Spacing.marginMobile, paddingTop: Spacing.md, paddingBottom: Spacing.lg },
   exportBtn: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -599,17 +598,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(198,198,205,0.35)',
     borderRadius: 8,
+    paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm
   },
   exportText: { fontFamily: 'Inter_600SemiBold', fontSize: 14, fontWeight: '600', color: Colors.onSurface },
   consultBtn: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.xs,
     backgroundColor: Colors.secondaryContainer,
     borderRadius: 8,
+    paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm
   },
   consultText: { fontFamily: 'Inter_700Bold', fontSize: 14, fontWeight: '700', color: Colors.onSecondaryContainer },
@@ -794,7 +794,7 @@ const styles = StyleSheet.create({
   },
   metricChipLabel: { ...Typography.labelCaps, fontSize: 9, color: Colors.outline },
   metricChipValue: { ...Typography.headlineMd, fontSize: 18, lineHeight: 24, color: Colors.primary, marginTop: 2 },
-  poseArea: { flex: 1, backgroundColor: Colors.surfaceContainer },
+  poseArea: { flex: 1, backgroundColor: '#161f26' },
   insightTitle: { fontFamily: 'Inter_700Bold', fontSize: 15, fontWeight: '700', color: Colors.primary },
   insightBody: { ...Typography.bodyMd, fontSize: 13, color: Colors.onSurfaceVariant, marginTop: 2 },
   eliteCard: {
